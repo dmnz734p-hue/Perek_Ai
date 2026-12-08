@@ -157,7 +157,9 @@ class Store:
                 src.backup(dst)
                 dst.execute('PRAGMA journal_mode=DELETE')
             self.verify_backup(name)
-            with open(name,'rb') as f: os.fsync(f.fileno())
+            # Windows FlushFileBuffers requires a writable handle. Opening r+b
+            # does not modify the snapshot; SQLite has already closed it.
+            with open(name,'r+b') as f: f.flush(); os.fsync(f.fileno())
             os.replace(name,dest)
         finally:
             Path(name).unlink(missing_ok=True)

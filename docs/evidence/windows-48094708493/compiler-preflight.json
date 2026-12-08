@@ -1,0 +1,14 @@
+{
+  "kind": "native-compiler-preflight",
+  "platform": "Microsoft Windows NT 10.0.20348.0",
+  "powershell": "7.6.10",
+  "required_engine_version": "6.3.3",
+  "compiler_path": "C:\\Program Files (x86)\\Inno Setup 6\\ISCC.exe",
+  "compiler_exists": true,
+  "launcher_file_version": "0.0.0.0",
+  "launcher_sha256": "bf65156e415096b4b524ea7a8646d1e5b4ff7817fe8ba5dfc142a637640ae7d3",
+  "engine_file_version": "0.0.0.0",
+  "engine_sha256": "6b1bb16724c960ca7adf9dcc6af4f2a46cc7a7bbce010677ba923ab64617847a",
+  "probe_exit_code": 0,
+  "pin_verified": true
+}

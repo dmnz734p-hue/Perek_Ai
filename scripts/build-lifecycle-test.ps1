@@ -31,7 +31,11 @@ $failure = $null
 
 function Invoke-Native([string]$File, [string[]]$Arguments, [switch]$ExpectFailure) {
     $process = Start-Process -FilePath $File -ArgumentList $Arguments -PassThru
-    if (!$process.WaitForExit(60000)) { $process.Kill(); throw 'Lifecycle process exceeded 60 seconds' }
+    if (!$process.WaitForExit(60000)) {
+        if ($PSVersionTable.PSVersion.Major -ge 7) { $process.Kill($true) }
+        else { & "$env:WINDIR\System32\taskkill.exe" /PID $process.Id /T /F | Out-Null }
+        throw 'Lifecycle process exceeded60 seconds; owned process tree stopped'
+    }
     $process.Refresh()
     if ($ExpectFailure) {
         if ($process.ExitCode -eq 0) { throw 'Expected installer/uninstaller refusal did not occur' }
@@ -53,6 +57,20 @@ function Invoke-InstalledSmoke([string]$Stage) {
     $smoke = Get-Content -Raw -LiteralPath $reportPath | ConvertFrom-Json
     if (!$smoke.passed -or !$smoke.frozen) { throw 'Installed frozen executable smoke did not pass' }
     $steps.Add('installed-frozen-smoke:' + $Stage)
+    if ($Stage -in @('install','reinstall')) {
+        $guiPath = Join-Path $evidence ($Stage + '-installed-gui-smoke.json')
+        $previous = $env:LOCALAPPDATA
+        try {
+            $env:LOCALAPPDATA = Join-Path $fixture 'UserData'
+            Invoke-Native (Join-Path $installDir 'PerekupAI.exe') @('--gui-check', ('"' + $guiPath + '"'))
+        } finally { $env:LOCALAPPDATA = $previous }
+        $gui = Get-Content -Raw -LiteralPath $guiPath | ConvertFrom-Json
+        if (!$gui.passed -or !$gui.frozen -or !$gui.synthetic_data_only -or $gui.kind -ne 'isolated-actual-gui-smoke') {
+            throw 'Installed actual GUI smoke did not pass its isolated application checks'
+        }
+        $steps.Add('installed-actual-gui-smoke:' + $Stage)
+        Verify-Data ($Stage + '-after-gui')
+    }
 }
 function Install-TestVersion([string]$Version, [string]$Stage) {
     $installer = Join-Path $evidence ('Lifecycle-' + $Version + '-Setup.exe')

@@ -25,9 +25,18 @@ def run_desktop(desktop_main=None, data_dir=None):
 
 def main():
     parser = argparse.ArgumentParser(description='PEREKUP AI PRO')
-    parser.add_argument('--self-check', type=Path, metavar='REPORT_JSON',
+    checks=parser.add_mutually_exclusive_group()
+    checks.add_argument('--self-check', type=Path, metavar='REPORT_JSON',
                         help='Run isolated local smoke checks and write a JSON report')
+    checks.add_argument('--gui-check',type=Path,metavar='REPORT_JSON',
+                        help='Run an isolated actual GUI scenario and write a JSON report')
     args = parser.parse_args()
+    if args.gui_check is not None:
+        from perekup.diagnostics import gui_check
+        report=gui_check()
+        with args.gui_check.open('x',encoding='utf-8') as output:
+            json.dump(report,output,ensure_ascii=False,indent=2)
+        return 0 if report['passed'] else 2
     if args.self_check is not None:
         from perekup.diagnostics import self_check
         report = self_check()

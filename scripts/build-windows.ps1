@@ -59,8 +59,9 @@ Write-Output $probeOutput
 if (!$diagnostic.pin_verified) { throw 'Build requires actual Inno Setup compiler engine6.3.3; see compiler-preflight.json/compiler-probe.txt' }
 & $Python -c "import sys,struct,importlib.metadata as m; assert sys.version_info[:2] == (3,12) and struct.calcsize('P') == 8; assert m.version('pyinstaller') == '6.11.1'"
 CheckExit
-& $Python -m unittest discover -s tests -v *> release/tests.txt
-CheckExit
+& $Python -m unittest discover -s tests -v 2>&1 | Tee-Object -FilePath release/tests.txt
+$unitExit = $LASTEXITCODE
+if ($unitExit -ne 0) { throw "Unit tests failed with exit code $unitExit; see release/tests.txt" }
 & $Python -m PyInstaller --clean --noconfirm --onedir --windowed --name PerekupAI run.py
 CheckExit
 if ($ModelBundle) {
@@ -75,6 +76,20 @@ $process.Refresh()
 if ($process.ExitCode -ne 0 -or !(Test-Path $smokeReport)) { throw 'Frozen self-check failed' }
 $report = Get-Content -Raw $smokeReport | ConvertFrom-Json
 if (!$report.passed -or !$report.frozen) { throw 'Self-check was not run in frozen application' }
+# Actual Tk widgets, synthetic data and clean shutdown; no model/VK/marketplace calls.
+$guiReport = Join-Path (Get-Location) 'release/frozen-gui-smoke.json'
+$guiProcess = Start-Process -FilePath 'dist/PerekupAI/PerekupAI.exe' -ArgumentList @('--gui-check', "`"$guiReport`"") -PassThru
+if (!$guiProcess.WaitForExit(60000)) {
+    if ($PSVersionTable.PSVersion.Major -ge 7) { $guiProcess.Kill($true) }
+    else { & "$env:WINDIR\System32\taskkill.exe" /PID $guiProcess.Id /T /F | Out-Null }
+    throw 'Frozen GUI check exceeded60 seconds; owned process tree stopped'
+}
+$guiProcess.Refresh()
+if ($guiProcess.ExitCode -ne 0 -or !(Test-Path -LiteralPath $guiReport)) { throw 'Frozen GUI check failed; inspect frozen-gui-smoke.json if present' }
+$gui = Get-Content -Raw -LiteralPath $guiReport | ConvertFrom-Json
+if (!$gui.passed -or !$gui.frozen -or !$gui.synthetic_data_only -or $gui.kind -ne 'isolated-actual-gui-smoke') {
+    throw 'Frozen actual GUI smoke did not pass its isolated application checks'
+}
 & $Python scripts/build_manifest.py --iscc $Iscc
 CheckExit
 & $Iscc installer/setup.iss
