@@ -15,23 +15,25 @@ class BundleTests(unittest.TestCase):
     def setUp(self):
         self.tmp=tempfile.TemporaryDirectory()
         self.root=Path(self.tmp.name)/'pack';self.root.mkdir()
+        self.target='windows-x64' if os.name=='nt' else 'linux-x64'
+        self.executable='runtime/ollama.exe' if os.name=='nt' else 'runtime/bin/ollama'
         config=b'{}';weights=b'not real model: integrity fixture'
         h=lambda b:hashlib.sha256(b).hexdigest()
         self.digest=h(weights)
         model={'config':{'digest':'sha256:'+h(config),'size':len(config)},'layers':[{'digest':'sha256:'+h(weights),'size':len(weights)}]}
         raw=json.dumps(model).encode();self.manifest_digest=h(raw)
-        files={'runtime/bin/ollama':b'not executable fixture','licenses/ollama-LICENSE':b'MIT fixture',
+        files={self.executable:b'not executable fixture','licenses/ollama-LICENSE':b'MIT fixture',
                'licenses/model-LICENSE':b'license fixture','models/manifests/registry.ollama.ai/library/qwen3.5/0.8b':raw,
                'models/blobs/sha256-'+h(config):config,'models/blobs/sha256-'+h(weights):weights}
         for name,body in files.items():
             p=self.root/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(body)
-        (self.root/'runtime/bin/ollama').chmod(0o755)
-        self.manifest={'schema':1,'platform':'linux-x64','runtime_version':bundle.RUNTIME_VERSION,
-                       'runtime_archive_sha256':bundle.ARCHIVE_DIGESTS['linux-x64'],'model':bundle.MODEL,
+        (self.root/self.executable).chmod(0o755)
+        self.manifest={'schema':1,'platform':self.target,'runtime_version':bundle.RUNTIME_VERSION,
+                       'runtime_archive_sha256':bundle.ARCHIVE_DIGESTS[self.target],'model':bundle.MODEL,
                        'model_digest':self.manifest_digest,'files':[{'path':name,'size':len(body),'sha256':h(body)} for name,body in files.items()]}
         self.write_manifest()
         self.pin=patch.object(bundle,'MODEL_DIGEST',self.manifest_digest);self.pin.start()
-        self.runtime_pin=patch.object(bundle,'RUNTIME_FILE_PINS',{'linux-x64':{'runtime/bin/ollama':h(files['runtime/bin/ollama'])}});self.runtime_pin.start()
+        self.runtime_pin=patch.object(bundle,'RUNTIME_FILE_PINS',{self.target:{self.executable:h(files[self.executable])}});self.runtime_pin.start()
 
     def tearDown(self):self.runtime_pin.stop();self.pin.stop();self.tmp.cleanup()
     def write_manifest(self): (self.root/'bundle.json').write_text(json.dumps(self.manifest))
@@ -53,11 +55,14 @@ class BundleTests(unittest.TestCase):
 
     def test_symlink_is_rejected(self):
         original=self.root/'licenses/model-LICENSE';original.unlink()
-        original.symlink_to(self.root/'licenses/ollama-LICENSE')
+        try: original.symlink_to(self.root/'licenses/ollama-LICENSE')
+        except OSError as exc:
+            if os.name=='nt' and getattr(exc,'winerror',None)==1314: self.skipTest('Windows account lacks symlink privilege')
+            raise
         with self.assertRaisesRegex(ValueError,'Символическая'):bundle.verify_bundle(self.root)
 
     def test_unknown_source_or_platform_is_rejected(self):
-        for name,value in [('runtime_archive_sha256','fake'),('platform','windows-x64')]:
+        for name,value in [('runtime_archive_sha256','fake'),('platform','linux-x64' if self.target=='windows-x64' else 'windows-x64')]:
             previous=self.manifest[name];self.manifest[name]=value;self.write_manifest()
             with self.subTest(name=name),self.assertRaises(ValueError):bundle.verify_bundle(self.root)
             self.manifest[name]=previous
@@ -91,7 +96,7 @@ class BundleTests(unittest.TestCase):
         self.assertFalse((Path(self.tmp.name)/'outside').exists())
 
     def test_owned_runner_has_loopback_cloud_disabled_and_ephemeral_auth(self):
-        runner=self.root/'runtime/lib/ollama/llama-server';runner.parent.mkdir(parents=True);runner.write_bytes(b'fixture')
+        runner=self.root/('runtime/lib/ollama/llama-server.exe' if os.name=='nt' else 'runtime/lib/ollama/llama-server');runner.parent.mkdir(parents=True);runner.write_bytes(b'fixture')
         runtime=bundle.BundledRuntime(self.root,Path(self.tmp.name)/'state',backend='llama_cpp')
         process=Mock();process.poll.return_value=None
         response=Mock();response.read.return_value=b'{"status":"ok"}'
@@ -111,8 +116,8 @@ class BundleTests(unittest.TestCase):
 
     def test_self_consistent_forged_manifest_cannot_replace_runtime(self):
         content=b'substituted runtime executable'
-        path=self.root/'runtime/bin/ollama';path.write_bytes(content)
-        item=next(x for x in self.manifest['files'] if x['path']=='runtime/bin/ollama')
+        path=self.root/self.executable;path.write_bytes(content)
+        item=next(x for x in self.manifest['files'] if x['path']==self.executable)
         item['size']=len(content);item['sha256']=hashlib.sha256(content).hexdigest();self.write_manifest()
         with self.assertRaisesRegex(ValueError,'закреплённым официальным'):
             bundle.verify_bundle(self.root)
