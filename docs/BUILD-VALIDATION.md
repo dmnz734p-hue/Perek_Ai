@@ -1,6 +1,6 @@
 # Windows-сборка: аудит 08.12.2026
 
-Статус: инженерная цепочка подготовлена; Windows-сборка, установка и финальный выпуск **не проверены**. Файл `PEREKUP-AI-PRO-Setup.exe` не создан. Текущая среда Linux x86_64, CPython 3.12.14; PowerShell, Wine и Windows отсутствуют. Исходный архив не содержал установщика, моделей или runtime Ollama. Настоящее оборудование, права площадок, VK, сеть РФ и 168 часов не подтверждены.
+Статус: инженерная цепочка подготовлена; Windows-сборка, установка и финальный выпуск **не проверены**. Файл `PEREKUP-AI-PRO-Setup.exe` не создан. Текущая среда Linux x86_64, CPython 3.12.14; Windows/Wine отсутствуют; позднее добавлен изолированный portable PowerShell только для синтаксических проверок (см. ниже). Исходный архив не содержал установщика, моделей или runtime Ollama. Настоящее оборудование, права площадок, VK, сеть РФ и 168 часов не подтверждены.
 
 ## Что изменено
 
@@ -59,3 +59,30 @@ python scripts/build_manifest.py --iscc /tmp/nonexistent
 ## Шлюз выпуска
 
 Нет переключателя, который превращает инженерную оболочку в финальный продукт. До продуктового setup обязательны фактические доказательства A01–A35 из ACCEPTANCE.md: чистые Windows 10/11 x64 без Python, GUI/установка/обновление/откат/удаление с сохранением данных; полный локальный runtime/модели/лицензии/хеши и замеры целевого ноутбука; разрешённые площадки и диалог до конкретной цены; VK владельца, голос и vision; сеть РФ; аварийное восстановление; настоящие 168 часов; независимый аудит. Блокер любой обязательной строки запрещает объявление готовности. Подпись текущей сборки отсутствует; антивирус не отключать.
+
+
+## Продолжение: проверка installer lifecycle
+
+Добавлен `scripts/build-lifecycle-test.ps1`, запускаемый CI после инженерной сборки. Он работает только на native Windows x64 в CI либо на явно обозначенной disposable test machine (`-DisposableTestMachine`), с уникальными временными каталогами и GUID AppId. Настоящие установка, HKCU-ключ приложения и данные владельца не выбираются тестом. Компилируются две **тестовые версии одного текущего кода** 0.3.0 и 0.3.1; это проверка replacement installer, а не миграции старого исходного кода.
+
+Сценарий: synthetic SQLite с исходным сообщением, ценой 740 тыс., неотправленным черновиком, backup, profile preferences, fake secret sentinel и заметкой → установка → installed frozen smoke → upgrade → отказ установки в папку БД и через junction → отказ установки/удаления при удерживаемом kernel mutex приложения → uninstall → reinstall → installed frozen smoke → uninstall. После этапов сравниваются все байтовые SHA256 пользовательской fixture, выполняется SQLite integrity check и проверяется сохранность цены/черновика; проверяются registry DisplayVersion и удаление исполняемого файла/уникального uninstall-ключа. Каждый native процесс ограничен 60 секундами. Журналы, synthetic hash list, smoke и итоговый result.json сохраняются в `release/lifecycle`; неудача оставляет временную fixture для разбора. Скрипт отказывается перезаписывать существующее evidence.
+
+```powershell
+.\scripts\build-windows.ps1 -Python .venv\Scripts\python.exe
+.\scripts\build-lifecycle-test.ps1 -Python .venv\Scripts\python.exe -DisposableTestMachine
+.venv\Scripts\python.exe scripts/build_manifest.py --checksums
+```
+
+Inno использует реальный `AppMutex=Local\PerekupAIPro.App`, созданный приложением; обновление и удаление требуют закрытия работающего приложения. `CloseApplications=no` и `RestartApplications=no`: установка не принуждает процесс к завершению и не запускает его повторно. `PrepareToInstall` запрещает каталог стандартной/LOCALAPPDATA базы, каталог с `data.sqlite` и каталоги через reparse points. Инсталлятор не содержит wildcard удаления пользовательских данных. Сценарий не доказывает rollback бинарных файлов после сбоя замены или миграцию старой схемы — они остаются отдельными непройденными критериями. Работа native AppMutex/PrepareToInstall ещё требует фактического запуска Windows-сценария.
+
+В этой Linux-сессии: **6 тестов fixture проходят**, включая сохранность при повторной проверке, обнаружение изменения SQLite/профиля, запрет reseed и отсутствие marker. `python -m compileall` и PowerShell parser проходят. Официальный portable PowerShell 7.4.6 (только инструмент разработчика в `/tmp`, не зависимость продукта) получен с GitHub PowerShell/PowerShell и сверен с `hashes.sha256`; SHA256 архива `6f6015203c47806c5cc444c19d8ed019695e610fbd948154264bf9ca8e157561`. С отключённой telemetry выполнен Parser.ParseFile для build-windows.ps1, build-lifecycle-test.ps1 и windows-inventory.ps1: все PASS. Это **не выполнение Windows lifecycle** и не проверка Inno компилятором. Текущие upstream AppMutex/SetupMutex/RemoveBackslashUnlessRoot справки прочитаны: `https://jrsoftware.org/ishelp/topic_setup_appmutex.htm`, `topic_setup_setupmutex.htm`, `topic_isxfunc_removebackslashunlessroot.htm`. FileGetAttr не найден в Pascal API; применён явный Win32 импорт GetFileAttributesW.
+
+CI Actions дополнительно закреплены commit SHA, полученными из официальных GitHub refs 08.12.2026; checkout не сохраняет credential. SHA256SUMS теперь включает вложенные lifecycle artifacts, а не только файлы корня release. Inno 6.3.3 проверяется по native file version; CI разрешает downgrade предустановленного компилятора до закреплённой версии. Эти изменения не являются доказательством запуска CI.
+
+### Offline bundle в инженерной упаковке
+
+Опциональный `-ModelBundle PATH` проверяет `verify_bundle(PATH, 'windows-x64')`, копирует только перечисленные в bundle.json файлы плюс сам manifest в `dist/PerekupAI/model-bundle`, повторно сверяет staged package и включает его в установку. Build manifest фиксирует included/platform/model/digest/runtime и `inference_tested: false`. Без параметра явно записывается `included: false`; инженерная оболочка допустима, продуктовый релиз этим не разрешается. Данный hook сам не скачивает веса и не запускает модели. Зафиксированный текущим prepare-model-bundle пакет fallback Qwen3.5:0.8b не заменяет приёмку основной 9B, vision и голоса. Не включать Linux pack в Windows setup. Полный протокол inference ведётся отдельно ответственным за модели.
+
+### Поиск native builder
+
+Фактически проверено: рабочая ОС Debian 13/Linux, нет Wine, QEMU, `/dev/kvm` или Windows. Cloud Environment status описывает только текущую Linux-среду, его доступный API не выбирает Windows. Доступные Codex Tasks tools в этой сессии управляют attachments и не предоставляют зарегистрированный Windows executor. Git remote пуст; поиск доступных GitHub repositories по `PEREKUP` вернул пустой список. Поэтому workflow не отправлялся в чужой репозиторий и не запускался; платные VM/ресурсы не создавались. Доступный путь — предоставленная владельцем Windows или отдельно разрешённый подходящий Git repository с native Windows runner. Наличие portable Linux PowerShell не меняет этот блокер.

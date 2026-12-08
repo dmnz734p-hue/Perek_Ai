@@ -1,0 +1,144 @@
+<# Engineering-only installer lifecycle on a disposable native Windows machine. #>
+[CmdletBinding()]
+param(
+    [string]$Python = 'python',
+    [string]$Iscc = '',
+    [switch]$DisposableTestMachine
+)
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+$repo = Split-Path $PSScriptRoot -Parent
+Set-Location $repo
+if ($env:OS -ne 'Windows_NT' -or ![Environment]::Is64BitProcess) { throw 'Native Windows x64 process required' }
+if ($env:CI -ne 'true' -and !$DisposableTestMachine) { throw 'Use an isolated disposable test machine, then pass -DisposableTestMachine' }
+if (!$Iscc) { $Iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe' }
+if (!(Test-Path -LiteralPath $Iscc)) { throw 'Actual Inno Setup compiler required' }
+if (!(Test-Path -LiteralPath 'dist/PerekupAI/PerekupAI.exe')) { throw 'Build the engineering application first' }
+$evidence = Join-Path $repo 'release/lifecycle'
+if (Test-Path -LiteralPath $evidence) { throw 'Lifecycle evidence already exists; preserve it before a new build' }
+[void](New-Item -ItemType Directory -Path $evidence)
+$identifier = [Guid]::NewGuid().ToString('N')
+$fixture = Join-Path ([IO.Path]::GetTempPath()) ('PerekupLifecycle-' + $identifier)
+[void](New-Item -ItemType Directory -Path $fixture)
+[IO.File]::WriteAllText((Join-Path $fixture '.perekup-lifecycle-fixture'), 'PEREKUP_SYNTHETIC_LIFECYCLE_FIXTURE_V1')
+$installDir = Join-Path $fixture 'Installed Application'
+$fixtureHashes = Join-Path $evidence 'synthetic-data-sha256.json'
+$appId = 'PerekupAIProLifecycle-' + $identifier
+$registryKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\' + $appId + '_is1'
+$steps = [System.Collections.Generic.List[string]]::new()
+$passed = $false
+$failure = $null
+
+function Invoke-Native([string]$File, [string[]]$Arguments, [switch]$ExpectFailure) {
+    $process = Start-Process -FilePath $File -ArgumentList $Arguments -PassThru
+    if (!$process.WaitForExit(60000)) { $process.Kill(); throw 'Lifecycle process exceeded 60 seconds' }
+    $process.Refresh()
+    if ($ExpectFailure) {
+        if ($process.ExitCode -eq 0) { throw 'Expected installer/uninstaller refusal did not occur' }
+    } elseif ($process.ExitCode -ne 0) { throw "Lifecycle process failed with exit code $($process.ExitCode)" }
+}
+function Verify-Data([string]$Stage) {
+    & $Python scripts/build_fixture.py verify --root $fixture --evidence $fixtureHashes
+    if ($LASTEXITCODE -ne 0) { throw "User data changed at stage: $Stage" }
+    $steps.Add('preserved-data:' + $Stage)
+}
+function Invoke-InstalledSmoke([string]$Stage) {
+    $reportPath = Join-Path $evidence ($Stage + '-installed-smoke.json')
+    $previous = $env:LOCALAPPDATA
+    try {
+        # Even an accidental new use of LOCALAPPDATA in self-check cannot open owner data.
+        $env:LOCALAPPDATA = Join-Path $fixture 'UserData'
+        Invoke-Native (Join-Path $installDir 'PerekupAI.exe') @('--self-check', ('"' + $reportPath + '"'))
+    } finally { $env:LOCALAPPDATA = $previous }
+    $smoke = Get-Content -Raw -LiteralPath $reportPath | ConvertFrom-Json
+    if (!$smoke.passed -or !$smoke.frozen) { throw 'Installed frozen executable smoke did not pass' }
+    $steps.Add('installed-frozen-smoke:' + $Stage)
+}
+function Install-TestVersion([string]$Version, [string]$Stage) {
+    $installer = Join-Path $evidence ('Lifecycle-' + $Version + '-Setup.exe')
+    Invoke-Native $Iscc @('/Qp', ('/O"' + $evidence + '"'), ('/DMyAppId=' + $appId),
+        ('/DMyAppVersion=' + $Version), ('/DMyOutputBase=Lifecycle-' + $Version + '-Setup'),
+        '/DLifecycleTest=1', 'installer/setup.iss')
+    Invoke-Native $installer @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/NOICONS', '/TASKS=""',
+        ('/DIR="' + $installDir + '"'), ('/LOG="' + (Join-Path $evidence ($Stage + '.log')) + '"'))
+    $installed = Get-ItemProperty -LiteralPath $registryKey
+    if ($installed.DisplayVersion -ne $Version) { throw 'Installed registry version mismatch' }
+    $steps.Add('install:' + $Version)
+    Verify-Data $Stage
+    Invoke-InstalledSmoke $Stage
+}
+function Uninstall-TestVersion([string]$Stage) {
+    Invoke-Native (Join-Path $installDir 'unins000.exe') @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART',
+        ('/LOG="' + (Join-Path $evidence ($Stage + '.log')) + '"'))
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    while (((Test-Path -LiteralPath (Join-Path $installDir 'PerekupAI.exe')) -or (Test-Path -LiteralPath $registryKey)) -and $timer.Elapsed.TotalSeconds -lt 10) {
+        Start-Sleep -Milliseconds 200
+    }
+    if ((Test-Path -LiteralPath (Join-Path $installDir 'PerekupAI.exe')) -or (Test-Path -LiteralPath $registryKey)) {
+        throw 'Uninstall left the application executable or uninstall registry entry'
+    }
+    $steps.Add('uninstall:' + $Stage)
+    Verify-Data $Stage
+}
+try {
+    & $Python scripts/build_fixture.py seed --root $fixture --evidence $fixtureHashes
+    if ($LASTEXITCODE -ne 0) { throw 'Synthetic fixture initialization failed' }
+    Install-TestVersion '0.3.0' 'install'
+    Install-TestVersion '0.3.1' 'upgrade'
+    # This intentionally targets a synthetic data directory, never the owner's directory.
+    $unsafeDir = Join-Path $fixture 'UserData/PerekupAI'
+    Invoke-Native (Join-Path $evidence 'Lifecycle-0.3.1-Setup.exe') @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/NOICONS',
+        ('/DIR="' + $unsafeDir + '"'), ('/LOG="' + (Join-Path $evidence 'rejected-data-directory.log') + '"')) -ExpectFailure
+    Verify-Data 'rejected-data-directory'
+    $steps.Add('rejected-data-directory')
+    $junction = Join-Path $fixture 'JunctionToSyntheticData'
+    [void](New-Item -ItemType Junction -Path $junction -Value (Join-Path $fixture 'UserData'))
+    try {
+        Invoke-Native (Join-Path $evidence 'Lifecycle-0.3.1-Setup.exe') @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/NOICONS',
+            ('/DIR="' + (Join-Path $junction 'UnsafeApp') + '"'), ('/LOG="' + (Join-Path $evidence 'rejected-junction.log') + '"')) -ExpectFailure
+        Verify-Data 'rejected-junction'
+        $steps.Add('rejected-junction')
+    } finally { [IO.Directory]::Delete($junction) }
+    # Hold the same kernel mutex as the desktop session to verify both guards.
+    $created = $false
+    $mutex = [Threading.Mutex]::new($true, 'Local\PerekupAIPro.App', [ref]$created)
+    try {
+        if (!$created) { throw 'Existing PEREKUP process detected; use a disposable machine with the application closed' }
+        Invoke-Native (Join-Path $evidence 'Lifecycle-0.3.1-Setup.exe') @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/NOICONS',
+            ('/DIR="' + $installDir + '"'), ('/LOG="' + (Join-Path $evidence 'rejected-running-app-install.log') + '"')) -ExpectFailure
+        Invoke-Native (Join-Path $installDir 'unins000.exe') @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART',
+            ('/LOG="' + (Join-Path $evidence 'rejected-running-app-uninstall.log') + '"')) -ExpectFailure
+        if (!(Test-Path -LiteralPath (Join-Path $installDir 'PerekupAI.exe')) -or !(Test-Path -LiteralPath $registryKey)) {
+            throw 'Running-application guard changed the installed application'
+        }
+        Verify-Data 'rejected-running-app'
+        $steps.Add('rejected-running-app-install-and-uninstall')
+    } finally {
+        if ($created) { $mutex.ReleaseMutex() }
+        $mutex.Dispose()
+    }
+    Uninstall-TestVersion 'first-uninstall'
+    Install-TestVersion '0.3.1' 'reinstall'
+    Uninstall-TestVersion 'final-uninstall'
+    $passed = $true
+} catch { $failure = $_.Exception.Message }
+finally {
+    $result = [ordered]@{
+        kind = 'engineering-installer-lifecycle'; product_accepted = $false; passed = $passed
+        at_utc = [DateTime]::UtcNow.ToString('o'); platform = [Environment]::OSVersion.VersionString
+        steps = @($steps.ToArray()); failure = $failure
+        synthetic_data_only = $true
+        not_tested = @('Windows 10/11 acceptance','older release schema migration','rollback after failed binary replacement',
+            'real owner database','GUI acceptance','models','live integrations','VK','168-hour stability')
+    }
+    $encoding = New-Object Text.UTF8Encoding($false)
+    [IO.File]::WriteAllText((Join-Path $evidence 'result.json'), ($result | ConvertTo-Json -Depth 6), $encoding)
+    if ($passed) {
+        # Delete only the private random fixture which still has our exact marker.
+        if ((Get-Content -Raw -LiteralPath (Join-Path $fixture '.perekup-lifecycle-fixture')).Trim() -eq 'PEREKUP_SYNTHETIC_LIFECYCLE_FIXTURE_V1') {
+            Remove-Item -LiteralPath $fixture -Recurse -Force
+        }
+    }
+}
+if (!$passed) { throw "Lifecycle test failed. Evidence: $evidence. Private fixture retained at $fixture. $failure" }
+Write-Output 'Engineering installer lifecycle checks passed; this is not product acceptance.'

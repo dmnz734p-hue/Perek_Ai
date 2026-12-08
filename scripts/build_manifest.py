@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import platform
 import re
+import shutil
 import subprocess
 import sys
 
@@ -29,15 +30,28 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--iscc', type=Path)
     parser.add_argument('--checksums', action='store_true')
+    parser.add_argument('--stage-model-bundle', type=Path)
     args = parser.parse_args()
+    if args.stage_model_bundle:
+        sys.path.insert(0, str(ROOT))
+        from perekup.model_bundle import verify_bundle
+        bundle = verify_bundle(args.stage_model_bundle, 'windows-x64')
+        destination = ROOT / 'dist' / 'PerekupAI' / 'model-bundle'
+        destination.mkdir(exist_ok=False)
+        for name in ['bundle.json', *(item['path'] for item in bundle['files'])]:
+            target = destination / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(args.stage_model_bundle / name, target)
+        verify_bundle(destination, 'windows-x64')
+        return
     release = ROOT / 'release'
     release.mkdir(exist_ok=True)
     if args.checksums:
-        artifacts = sorted(p for p in release.iterdir() if p.is_file() and p.name != 'SHA256SUMS.txt')
+        artifacts = sorted(p for p in release.rglob('*') if p.is_file() and p != release / 'SHA256SUMS.txt')
         if not any(p.suffix == '.exe' for p in artifacts):
             raise SystemExit('Installer is missing; checksums cannot mark a successful build')
         (release / 'SHA256SUMS.txt').write_text(
-            ''.join(f'{digest(p)}  {p.name}\n' for p in artifacts), encoding='utf-8')
+            ''.join(f'{digest(p)}  {p.relative_to(release).as_posix()}\n' for p in artifacts), encoding='utf-8')
         return
     if sys.platform != 'win32' or not args.iscc or not args.iscc.is_file():
         raise SystemExit('A native Windows host and actual Inno Setup compiler are required')
@@ -77,12 +91,21 @@ def main():
                               capture_output=True, check=True).stdout.strip()
     dirty = subprocess.run(['git', 'status', '--porcelain'], cwd=ROOT, text=True,
                            capture_output=True, check=True).stdout.strip() != ''
+    model_manifest = ROOT / 'dist' / 'PerekupAI' / 'model-bundle' / 'bundle.json'
+    model_bundle = {'included': False}
+    if model_manifest.is_file():
+        bundle_data = json.loads(model_manifest.read_text(encoding='utf-8'))
+        model_bundle = {'included': True, 'model': bundle_data['model'],
+                        'model_digest': bundle_data['model_digest'],
+                        'runtime_version': bundle_data['runtime_version'],
+                        'platform': bundle_data['platform'], 'inference_tested': False}
     manifest = {
         'kind': 'engineering-build', 'product_accepted': False,
         'created_at': datetime.now(timezone.utc).isoformat(),
         'platform': platform.platform(), 'python': platform.python_version(),
         'revision': revision, 'working_tree_dirty': dirty,
         'compiler_sha256': digest(args.iscc),
+        'offline_model_bundle': model_bundle,
         'build_dependencies': dependencies,
         'source_files': [file_record(path) for path in sorted(source)],
         'frozen_files': [file_record(path) for path in sorted((ROOT / 'dist' / 'PerekupAI').rglob('*'))
