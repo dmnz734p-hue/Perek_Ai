@@ -68,3 +68,20 @@
 | A02–A05, A14–A19, A22–A24, A29–A30, A33–A35 | Новых доказательств полной приёмки нет | Критерии остаются открытыми |
 
 **Релизный шлюз закрыт.** 168 часов не начинались. Владельцем подтверждена доступность Windows и выбран запуск `scripts/windows-inventory.ps1`; отчёт ожидается. VK-сообщества пока нет. Ни одна имитация транспорта не засчитывается как живая интеграция.
+
+## Продолжение от 8c0001d — 08.12.2026
+
+[Протокол](CONTINUATION-VALIDATION-2026-12-08.md): 162 теста OK на двух Python/Linux. Это новые доказательства только указанных частей, не полная приёмка.
+
+| Критерии | Новое доказательство | Что не засчитывается |
+|---|---|---|
+| A01/A03 | Atomic batch import rollback, сохранение истории/задач при ошибке последней строки | Нет живого поиска/канала |
+| A09/A13/A20/A21 | Типизированная карточка, источник/условие/актуальность/капитал; `сделка ID`; owner-only fake VK | Полноценный NLP, кнопки, реальный VK не подтверждены |
+| A23/A25 | Реальный 0.8B/4B CPU inference, official hashes, fixed endpoints, model guards, trusted runtime file pins и forged-manifest regression | Качество моделей не принято; 9B/GPU/voice/vision/Windows не испытаны |
+| A26/A27 | Реальные subprocess crash/concurrency, safe recovery pause, graceful thread drain, закрытие SQLite handles при ошибках | Native Windows lock/mutex/power-loss не испытаны |
+| A28 | Linux/Tk 8.6 GUI smoke; исправлены clipping и длинные отчёты; screenshot | Windows GUI и последние launcher/heartbeat UI изменения ещё требуют прогона |
+| A31/A32 | Native lifecycle harness и 3 реальных PowerShell parser PASS; официальный Windows runtime ZIP/75 hashes | Inno/Windows install/upgrade/uninstall/rollback не выполнялись; готового EXE нет |
+| A34 | UUID/monotonic heartbeat, integrity/gaps и запрет суммирования; 0.209 с реального smoke | 168 часов не выполнены и не запущены |
+| A35 | Git checkpoint, логи и известные ограничения сохранены | Релизный шлюз закрыт |
+
+Конкретный следующий блокер: подключённый native Windows x64 исполнитель отсутствует. Выделенная Windows нужна для сборки и фактического испытания; она не заменяет последующую авторизацию допустимых каналов/VK и остальные незавершённые требования.

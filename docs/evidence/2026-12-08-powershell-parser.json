@@ -1,0 +1,17 @@
+[
+  {
+    "executed_on_windows": false,
+    "parsed": true,
+    "file": "scripts/build-windows.ps1"
+  },
+  {
+    "executed_on_windows": false,
+    "parsed": true,
+    "file": "scripts/build-lifecycle-test.ps1"
+  },
+  {
+    "executed_on_windows": false,
+    "parsed": true,
+    "file": "scripts/windows-inventory.ps1"
+  }
+]
