@@ -1,0 +1,26 @@
+{
+  "kind": "isolated-local-smoke",
+  "passed": true,
+  "at": "2026-12-08T08:06:35.027971+00:00",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "python": "3.12.14",
+  "frozen": false,
+  "sqlite": "3.53.1",
+  "tcl": "9.0.4",
+  "checks": [
+    "temporary SQLite",
+    "draft is not sent",
+    "integer economics",
+    "reopen persistence",
+    "backup integrity",
+    "Tcl runtime"
+  ],
+  "not_tested": [
+    "Windows GUI",
+    "models",
+    "live integrations",
+    "VK",
+    "installation",
+    "168-hour stability"
+  ]
+}

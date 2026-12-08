@@ -6,10 +6,11 @@ from perekup.llm import draft_local
 from perekup.runtime import Runtime
 from perekup.vk import VKBot
 from perekup.deals import Desk, estimate_market
+from perekup.finance import CapitalBook
 
 def main():
     db=Store(Path(os.getenv('LOCALAPPDATA') or Path.home()/'.local/share')/'PerekupAI'/'data.sqlite')
-    runtime=Runtime(db); desk=Desk(runtime); events=queue.Queue(); closing=threading.Event(); worker_stop=threading.Event(); vk_stop=threading.Event(); vk_thread=None; worker_thread=None
+    runtime=Runtime(db); desk=Desk(runtime); capital=CapitalBook(runtime); events=queue.Queue(); closing=threading.Event(); worker_stop=threading.Event(); vk_stop=threading.Event(); vk_thread=None; worker_thread=None
     root=tk.Tk(); root.title('PEREKUP AI PRO | Локальное ядро 0.3'); root.geometry('1050x720'); root.minsize(800,550)
     style=ttk.Style(root); style.configure('Treeview',rowheight=29); style.configure('Title.TLabel',font=('Segoe UI',20,'bold'))
     frame=ttk.Frame(root,padding=18); frame.pack(fill='both',expand=True)
@@ -40,7 +41,7 @@ def main():
         except ValueError: return
         r=db.get(i); lines=[r['title'],r['url'],'История цены: '+' → '.join(str(x['price']) for x in db.history(i))]
         if r['resale'] is not None:
-            e=economics(r['resale'],r['price'],r['costs'],r['target']); lines += [f"Потолок закупки: {e['ceiling']:,} ₽ · прибыль по текущей цене: {e['profit']:,} ₽"]
+            e=economics(r['resale'],r['price'],r['costs'],r['target']); cap=desk.summary(i)['ceiling']; lines += [f"Потолок закупки с учётом капитала: {cap:,} ₽ · прогноз прибыли по цене объявления: {e['profit']:,} ₽"]
         d=desk.summary(i); lines += [f"Статус: {d['state']} | Цена продавца: {d['seller_price']} | Прогноз прибыли: {d['profit']}",'', 'Переписка (статус отправки подтверждается владельцем):']+[f"#{m['id']} {m['role']} / {m['status']}: {m['body']}" for m in db.messages(i)]
         details.configure(state='normal'); details.delete('1.0','end'); details.insert('1.0','\n'.join(lines)); details.configure(state='disabled')
     def ask(label,initial=''):
@@ -66,10 +67,13 @@ def main():
                 ai_button.config(state='normal')
                 if error: status.set('Модель недоступна'); messagebox.showerror('Локальный ИИ',error); return
                 try:
+                    current=db.get(i); current_history=db.messages(i)
+                    if current!=r or current_history!=history:
+                        raise ValueError('Карточка или переписка изменились во время генерации. Сформируйте новый черновик.')
                     body=simpledialog.askstring('Проверка черновика','Проверьте текст перед сохранением. Не отправляется.',initialvalue=result,parent=root)
                     if body: db.draft(i,body); refresh(i)
                 except Exception as e: messagebox.showerror('PEREKUP AI',str(e))
-            root.after(0,done)
+            events.put(('callback',done))
         threading.Thread(target=work,daemon=True).start()
     def pause():
         i=selected(); r=db.get(i); db.set_paused(i,not r['paused']); refresh(i)
@@ -78,7 +82,7 @@ def main():
         if t and messagebox.askyesno('Очередь',f"Отметить задачу {t['kind']} по карточке {t['listing_id']} выполненной?"): db.finish_task(t['id']); refresh()
     def backup():
         p=filedialog.asksaveasfilename(defaultextension='.sqlite',filetypes=[('SQLite','*.sqlite')]);
-        if p: db.backup(p); status.set('Резервная копия сохранена')
+        if p: db.backup(p); status.set('Резервная копия сохранена и проверена')
     for label,fn in [('Добавить / обновить',add),('Экономика',calc),('Ответ продавца',lambda:record('seller')),('Моё сообщение',lambda:record('owner')),('Черновик',draft)]: ttk.Button(toolbar,text=label,command=guarded(fn)).pack(side='left',padx=2)
     bar=ttk.Frame(frame); bar.pack(fill='x',pady=6); ai_button=ttk.Button(bar,text='Черновик Qwen',command=guarded(ai)); ai_button.pack(side='left',padx=2)
     for label,fn in [('Пауза / продолжить',pause),('Закрыть задачу',complete),('Резервная копия',backup)]: ttk.Button(bar,text=label,command=guarded(fn)).pack(side='left',padx=2)
@@ -122,6 +126,7 @@ def main():
         for _ in range(50):
             try: typ,data=events.get_nowait()
             except queue.Empty: break
+            if typ=='callback': data(); continue
             if typ=='local': changed=True; last=f"#{data['listing_id']}: {data['reason']}"
             else: last=data
         if changed:
@@ -140,14 +145,29 @@ def main():
         if messagebox.askyesno('Подтверждение владельца',f"Вы уже отправили именно этот текст вручную?\n\n{m['body']}"):
             desk.mark_sent(m['id']); refresh(i)
     def market():
-        i=selected(); text=ask('Введите цены не менее пяти проверенных независимых аналогов через пробел'); values=[int(x) for x in text.split()]; result=estimate_market([(str(j),x) for j,x in enumerate(values)])
+        i=selected(); text=ask('Ручной сценарий: цены пяти аналогов через пробел. Независимость и сопоставимость проверяет владелец.'); values=[int(x) for x in text.split()]; result=estimate_market([(str(j),x) for j,x in enumerate(values)])
         if messagebox.askyesno('Сценарная оценка (не подтверждённые цены продаж)',f"Медиана объявлений: {result['asking_median']:,} ₽\nБыстрая продажа (гипотеза): {result['quick_sale']:,} ₽\nИспользовать сценарий как оценку владельца?"):
             costs=int(ask('Все расходы, налоги и резерв')); target=int(ask('Целевая чистая прибыль','100000')); db.set_economics(i,result['quick_sale'],costs,target); refresh(i)
     def repair_quote():
         category=ask('Работа, например покраска двери'); source=ask('Мастер или источник'); price=int(ask('Подтверждённая полная стоимость')); desk.cost(category,source,price); messagebox.showinfo('Расценки',str(desk.cost_summary(category.strip())))
     def kpi():
         d=desk.kpi(); messagebox.showinfo('Фактические записи',f"Карточек: {d['listings']}\nЧерновиков: {d['drafts']}\nОтправлено по данным владельца: {d['sent']}\nОтветов: {d['replies']}\nЦеновых предложений: {d['offers']}")
+    def reserve():
+        i=selected(); purchase=int(ask('Плановая закупка для резерва капитала, ₽. Это не покупка и не платёж.'))
+        capital.reserve(i,purchase); refresh(i)
+    def finances():
+        d=capital.summary(); messagebox.showinfo('Капитал — планирование',f"Бюджет: {d['budget']:,} ₽\nРезервы (закупка + расходы): {d['reserved']:,} ₽\nДоступно: {d['available']:,} ₽\nПревышение после изменений: {d['overcommitted']:,} ₽")
+    def restore_copy():
+        source=filedialog.askopenfilename(title='Проверить и восстановить резервную копию',filetypes=[('SQLite','*.sqlite')])
+        if not source: return
+        db.verify_backup(source)
+        dest=filedialog.asksaveasfilename(title='Новый файл восстановления (должен отсутствовать)',defaultextension='.sqlite',filetypes=[('SQLite','*.sqlite')])
+        if not dest: return
+        db.restore_to(source,dest)
+        messagebox.showinfo('Восстановление','База восстановлена в новый файл и проверена. Переключение рабочей базы выполняется только при полностью закрытой программе. Текущая база продолжает работать.')
     dealbar=ttk.Frame(frame); dealbar.pack(fill='x',pady=3)
     for label,fn in [('Цена продавца',seller_offer),('Подтвердить отправку',confirmed_sent),('Оценка по аналогам',market),('Мои мастера',repair_quote),('KPI',kpi)]: ttk.Button(dealbar,text=label,command=guarded(fn)).pack(side='left',padx=2)
+    moneybar=ttk.Frame(frame); moneybar.pack(fill='x',pady=3)
+    for label,fn in [('Резерв капитала',reserve),('Снять резерв',lambda:capital.release(selected())),('Капитал',finances),('Восстановить в новый файл',restore_copy)]: ttk.Button(moneybar,text=label,command=guarded(fn)).pack(side='left',padx=2)
     tree.bind('<<TreeviewSelect>>',show); root.protocol('WM_DELETE_WINDOW',close); refresh(); root.after(350,pump); root.mainloop()
 if __name__=='__main__': main()

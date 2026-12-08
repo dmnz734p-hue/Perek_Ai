@@ -43,4 +43,12 @@ class CoreTests(unittest.TestCase):
     def test_over_ceiling(self):
         a=self.add(); self.s.set_economics(a,640000,40000,70000)
         with self.assertRaises(ValueError): self.s.draft(a,'Предлагаем 550000',550000)
+    def test_new_owner_draft_supersedes_previous_suggestion(self):
+        a=self.add(); self.s.draft(a,'Какое состояние кузова?'); self.s.draft(a,'Есть фотографии порогов?')
+        self.assertEqual([m['status'] for m in self.s.messages(a)],['superseded','draft'])
+    def test_late_vin_merge_with_dialog_requires_review(self):
+        a=self.s.ingest('manual','x','Kia',500000)
+        self.s.ingest('manual','y','Kia',490000,vin='XWE12345678901234')
+        self.s.draft(a,'Какое состояние?')
+        with self.assertRaises(ValueError): self.s.ingest('manual','x','Kia',500000,vin='XWE12345678901234')
 if __name__=='__main__': unittest.main()
