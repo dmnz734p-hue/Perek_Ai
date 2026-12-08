@@ -1,6 +1,6 @@
 """Local acquisition core. No external marketplace calls."""
 import sqlite3
-from contextlib import contextmanager
+from contextlib import contextmanager, closing
 from datetime import datetime, timezone
 from pathlib import Path
 import uuid, re, os, tempfile
@@ -152,16 +152,14 @@ class Store:
         dest.parent.mkdir(parents=True,exist_ok=True)
         fd,name=tempfile.mkstemp(prefix='.perekup-backup-',suffix='.sqlite',dir=dest.parent)
         os.close(fd)
-        src=sqlite3.connect(self.path); dst=sqlite3.connect(name)
         try:
-            src.backup(dst)
-            dst.execute('PRAGMA journal_mode=DELETE')
-            dst.close()
+            with closing(sqlite3.connect(self.path)) as src, closing(sqlite3.connect(name)) as dst:
+                src.backup(dst)
+                dst.execute('PRAGMA journal_mode=DELETE')
             self.verify_backup(name)
             with open(name,'rb') as f: os.fsync(f.fileno())
             os.replace(name,dest)
         finally:
-            src.close(); dst.close()
             Path(name).unlink(missing_ok=True)
             Path(name+'-wal').unlink(missing_ok=True)
             Path(name+'-shm').unlink(missing_ok=True)
@@ -196,12 +194,9 @@ class Store:
         # Exclusive creation makes accidental overwrite, including symlinks, fail.
         with dest.open('xb'): pass
         try:
-            src=sqlite3.connect(Path(source).resolve().as_uri()+'?mode=ro',uri=True)
-            dst=sqlite3.connect(dest)
-            try:
+            with closing(sqlite3.connect(Path(source).resolve().as_uri()+'?mode=ro',uri=True)) as src, closing(sqlite3.connect(dest)) as dst:
                 src.backup(dst)
                 dst.execute('PRAGMA journal_mode=DELETE')
-            finally: src.close(); dst.close()
             return Store.verify_backup(dest)
         except BaseException:
             dest.unlink(missing_ok=True)

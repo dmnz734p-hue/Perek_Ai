@@ -5,11 +5,25 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import sqlite3
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 class DiagnosticsTests(unittest.TestCase):
+    def test_self_check_closes_handles_before_removing_temporary_files(self):
+        from perekup.diagnostics import self_check
+        original=sqlite3.connect
+        opened=[]
+        def track(*args,**kwargs):
+            connection=original(*args,**kwargs);opened.append(connection);return connection
+        with patch('sqlite3.connect',side_effect=track):
+            self.assertTrue(self_check()['passed'])
+        self.assertGreater(len(opened),0)
+        for connection in opened:
+            with self.assertRaises(sqlite3.ProgrammingError): connection.execute('SELECT 1')
+
     def test_self_check_does_not_touch_owner_data(self):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)

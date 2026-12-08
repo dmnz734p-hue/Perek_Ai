@@ -1,5 +1,6 @@
 """Synthetic installer fixture; no real user data, account or network access."""
 import argparse
+from contextlib import closing
 import hashlib
 import json
 from pathlib import Path
@@ -62,7 +63,7 @@ def verify(root, evidence):
         raise ValueError('Synthetic user data changed during installer lifecycle')
     # mode=ro and plain sqlite3 avoid running migrations during the preservation test.
     database = user_data / 'PerekupAI' / 'data.sqlite'
-    with sqlite3.connect(database.as_uri() + '?mode=ro&immutable=1', uri=True) as connection:
+    with closing(sqlite3.connect(database.as_uri() + '?mode=ro&immutable=1', uri=True)) as connection:
         if connection.execute('PRAGMA integrity_check').fetchone()[0] != 'ok':
             raise ValueError('Fixture database integrity failed')
         if connection.execute('SELECT price FROM seller_offers').fetchone()[0] != 740000:

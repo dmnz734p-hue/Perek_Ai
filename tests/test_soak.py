@@ -1,5 +1,5 @@
 """Synthetic clock tests are explicit; only the brief timing test uses real time."""
-from contextlib import contextmanager
+from contextlib import contextmanager, closing
 from pathlib import Path
 import sqlite3
 import tempfile
@@ -91,7 +91,7 @@ class SoakTests(unittest.TestCase):
     def test_synthetic_periodic_integrity_detects_actual_fk_violation(self):
         monitor = self.monitor(integrity_interval=60)
         monitor.sample()
-        with sqlite3.connect(self.store.path) as c:
+        with closing(sqlite3.connect(self.store.path)) as c, c:
             c.execute("INSERT INTO tasks(listing_id,kind,priority,event_key,at) VALUES(999,'reply',0,'bad','now')")
         self.clock.advance(30)
         self.assertEqual(monitor.sample()['integrity_status'], 'not_checked')

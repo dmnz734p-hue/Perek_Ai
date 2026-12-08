@@ -1,4 +1,5 @@
 import os
+from contextlib import closing
 import sqlite3
 import tempfile
 import unittest
@@ -61,11 +62,35 @@ class RecoveryTests(unittest.TestCase):
 
     def test_fake_schema_rejected(self):
         fake = self.root/'fake.sqlite'
-        with sqlite3.connect(fake) as c:
+        with closing(sqlite3.connect(fake)) as c, c:
             for name in ('vehicles','listings','messages','tasks','audit','price_history','contact_stops'):
                 c.execute('CREATE TABLE '+name+'(id INTEGER)')
         with self.assertRaises(ValueError):
             Store.verify_backup(fake)
+
+    def test_second_backup_connection_failure_closes_source_and_temp_files(self):
+        original=sqlite3.connect;opened=[]
+        def connect(*args,**kwargs):
+            if opened: raise sqlite3.OperationalError('simulated destination open failure')
+            connection=original(*args,**kwargs);opened.append(connection);return connection
+        with patch('perekup.core.sqlite3.connect',side_effect=connect):
+            with self.assertRaises(sqlite3.OperationalError): self.s.backup(self.root/'failed.sqlite')
+        with self.assertRaises(sqlite3.ProgrammingError): opened[0].execute('SELECT 1')
+        self.assertFalse((self.root/'failed.sqlite').exists())
+        self.assertEqual(list(self.root.glob('.perekup-backup-*')),[])
+
+    def test_destination_restore_connection_failure_closes_sources(self):
+        backup=self.root/'backup.sqlite';self.s.backup(backup)
+        original=sqlite3.connect;opened=[]
+        def connect(*args,**kwargs):
+            if len(opened)==2: raise sqlite3.OperationalError('simulated restore destination failure')
+            connection=original(*args,**kwargs);opened.append(connection);return connection
+        dest=self.root/'failed.sqlite'
+        with patch('perekup.core.sqlite3.connect',side_effect=connect):
+            with self.assertRaises(sqlite3.OperationalError): Store.restore_to(backup,dest)
+        for connection in opened:
+            with self.assertRaises(sqlite3.ProgrammingError): connection.execute('SELECT 1')
+        self.assertFalse(dest.exists())
 
     def test_event_conflict_is_not_silently_discarded(self):
         with self.assertRaises(ValueError):

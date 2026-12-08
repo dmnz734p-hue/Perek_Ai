@@ -1,5 +1,6 @@
 """Side-effect isolated checks shared by source and frozen Windows builds."""
 from datetime import datetime, timezone
+from contextlib import closing
 from pathlib import Path
 import platform
 import sqlite3
@@ -28,7 +29,7 @@ def self_check():
             raise RuntimeError('Persistence verification failed')
         backup = Path(directory) / 'backup.sqlite'
         store.backup(backup)
-        with sqlite3.connect(backup) as connection:
+        with closing(sqlite3.connect(backup)) as connection:
             if connection.execute('PRAGMA integrity_check').fetchone()[0] != 'ok':
                 raise RuntimeError('Backup integrity verification failed')
     return {
