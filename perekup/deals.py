@@ -121,7 +121,7 @@ class Desk:
             if not m: raise ValueError('Черновик не найден')
             if m['status']=='owner_confirmed_sent': return
             r=c.execute('SELECT * FROM listings WHERE id=?',(m['listing_id'],)).fetchone(); s=c.execute('SELECT * FROM runtime_settings').fetchone()
-            if m['status']!='draft' or r['paused'] or s['paused'] or c.execute('SELECT 1 FROM contact_stops WHERE vehicle_id=?',(r['vehicle_id'],)).fetchone(): raise ValueError('Черновик неактуален или работа остановлена')
+            if m['status']!='draft' or r['paused'] or s['paused'] or c.execute('SELECT 1 FROM contact_stops WHERE vehicle_id=?',(r['vehicle_id'],)).fetchone() or c.execute('SELECT 1 FROM listings WHERE vehicle_id=? AND paused=1',(r['vehicle_id'],)).fetchone(): raise ValueError('Черновик неактуален или работа остановлена')
             if m['offer'] is not None and (r['resale'] is None or m['offer']>min(max(0,available(c,s['budget'],r['vehicle_id'])-r['costs']),economics(r['resale'],r['price'],r['costs'],r['target'])['ceiling'])): raise ValueError('Цена выше действующего потолка или свободного капитала')
             c.execute("UPDATE messages SET status='owner_confirmed_sent' WHERE id=?",(mid,)); self.store._audit(c,'owner_attested_sent',r['id'])
     def cost(self,category,source,price):

@@ -51,4 +51,28 @@ class CoreTests(unittest.TestCase):
         self.s.ingest('manual','y','Kia',490000,vin='XWE12345678901234')
         self.s.draft(a,'Какое состояние?')
         with self.assertRaises(ValueError): self.s.ingest('manual','x','Kia',500000,vin='XWE12345678901234')
+    def test_manual_pause_is_inherited_by_later_vin_listing(self):
+        from perekup.runtime import Runtime
+        vin='XTA219010N0000001'
+        a=self.s.ingest('manual','takeover-a','A',850000,vin=vin)
+        runtime=Runtime(self.s);runtime.command(f'перехвати {a}')
+        b=runtime.import_rows([dict(source='other',external_id='takeover-b',title='B',price=850000,vin=vin)])[0]
+        self.assertTrue(self.s.get(b)['paused'])
+        self.assertIsNone(runtime.run_once())
+        with self.assertRaises(ValueError): self.s.draft(b,'Есть ли документы?')
+        self.s.set_paused(b,False)
+        self.assertFalse(self.s.get(a)['paused'])
+        self.assertFalse(self.s.get(b)['paused'])
+
+    def test_late_vin_merge_preserves_pause_from_either_vehicle(self):
+        for paused_source in (True,False):
+            with self.subTest(paused_source=paused_source):
+                key='paused-'+str(paused_source)
+                vin='XTA219010N000000'+('2' if paused_source else '3')
+                a=self.s.ingest('manual',key,'A',850000)
+                b=self.s.ingest('other',key,'B',850000,vin=vin)
+                self.s.set_paused(a if paused_source else b,True)
+                self.s.ingest('manual',key,'A',850000,vin=vin)
+                self.assertTrue(self.s.get(a)['paused'])
+                self.assertTrue(self.s.get(b)['paused'])
 if __name__=='__main__': unittest.main()

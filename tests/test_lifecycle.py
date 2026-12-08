@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -142,3 +143,36 @@ with Session(sys.argv[1]):
         (self.directory/'data.sqlite').write_bytes(b'later corruption')
         with self.assertRaises(ValueError):
             run_desktop(lambda **kwargs:self.fail('Corrupt DB must not open UI'),self.directory)
+
+    @unittest.skipUnless(os.name == 'nt', 'Requires actual Windows named mutex')
+    def test_native_windows_mutex_excludes_other_data_dir_and_releases(self):
+        # Separate files cannot share a file lock; only the Windows kernel mutex
+        # can exclude this challenger. These are our own disposable processes.
+        owner = self.child('''
+import sys
+from perekup.lifecycle import Session
+with Session(sys.argv[1]) as session:
+ print('READY',flush=True)
+ if sys.stdin.readline().strip()=='clean': session.mark_clean()
+''')
+        try:
+            self.assertEqual(owner.stdout.readline().strip(), 'READY')
+            challenger = self.child('''
+import sys
+from pathlib import Path
+from perekup.lifecycle import AlreadyRunning,Session
+try:
+ with Session(Path(sys.argv[1])/'other-data-dir'): print('UNSAFE')
+except AlreadyRunning: print('MUTEX_BLOCKED')
+''')
+            stdout, stderr = challenger.communicate(timeout=10)
+            self.assertEqual(challenger.returncode, 0, stderr)
+            self.assertEqual(stdout.strip(), 'MUTEX_BLOCKED')
+            self.assertFalse((self.directory/'other-data-dir'/'session.json').exists())
+        finally:
+            stdout, stderr = owner.communicate('clean\n', timeout=10)
+        self.assertEqual(owner.returncode, 0, stderr)
+        # Normal exit must close the named kernel handle, not merely the file lock.
+        with Session(self.directory/'other-data-dir') as session:
+            self.assertFalse(session.recovered)
+            session.mark_clean()

@@ -63,7 +63,7 @@ class Store:
                             raise ValueError('Объединение VIN с резервом капитала требует ручной проверки')
                     c.execute('INSERT OR IGNORE INTO contact_stops SELECT ?,at FROM contact_stops WHERE vehicle_id=?',(same[0],old['vehicle_id']))
                     c.execute('UPDATE listings SET vehicle_id=? WHERE id=?',(same[0],i))
-                    c.execute('UPDATE listings SET paused=1 WHERE vehicle_id=? AND EXISTS(SELECT 1 FROM contact_stops WHERE vehicle_id=?)',(same[0],same[0]))
+                    c.execute('UPDATE listings SET paused=1 WHERE vehicle_id=? AND (EXISTS(SELECT 1 FROM contact_stops WHERE vehicle_id=?) OR EXISTS(SELECT 1 FROM listings WHERE vehicle_id=? AND paused=1))',(same[0],same[0],same[0]))
                 else: c.execute('UPDATE vehicles SET vin=? WHERE id=?',(vin,old['vehicle_id']))
             c.execute('UPDATE listings SET title=?,price=?,url=?,region=?,seller_type=?,updated=? WHERE id=?',(title,price,url,region,seller_type,now(),i))
             if price!=old['price']:
@@ -74,7 +74,7 @@ class Store:
         same=c.execute('SELECT id FROM vehicles WHERE vin=?',(vin,)).fetchone() if vin else None
         v=same[0] if same else c.execute('INSERT INTO vehicles(vin) VALUES(?)',(vin,)).lastrowid
         i=c.execute('INSERT INTO listings(vehicle_id,source,external_id,title,price,url,region,seller_type,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?)',(v,source,external_id,title,price,url,region,seller_type,now(),now())).lastrowid
-        c.execute('UPDATE listings SET paused=1 WHERE id=? AND EXISTS(SELECT 1 FROM contact_stops WHERE vehicle_id=?)',(i,v)); c.execute('INSERT INTO price_history(listing_id,price,at) VALUES(?,?,?)',(i,price,now())); self._task(c,i,'new',f'new:{i}'); self._audit(c,'ingest',i); return i
+        c.execute('UPDATE listings SET paused=1 WHERE id=? AND (EXISTS(SELECT 1 FROM contact_stops WHERE vehicle_id=?) OR EXISTS(SELECT 1 FROM listings WHERE vehicle_id=? AND paused=1))',(i,v,v)); c.execute('INSERT INTO price_history(listing_id,price,at) VALUES(?,?,?)',(i,price,now())); self._task(c,i,'new',f'new:{i}'); self._audit(c,'ingest',i); return i
     def get(self,i):
         with self.db() as c:
             r=c.execute('SELECT * FROM listings WHERE id=?',(i,)).fetchone()
@@ -131,7 +131,7 @@ class Store:
     def _draft(self,c,i,body,offer=None):
         if not isinstance(body,str) or not body.strip() or len(body)>3000: raise ValueError('Некорректный черновик')
         r=c.execute('SELECT * FROM listings WHERE id=?',(i,)).fetchone()
-        if not r or r['paused'] or c.execute('SELECT 1 FROM contact_stops WHERE vehicle_id=?',(r['vehicle_id'],)).fetchone(): raise ValueError('Переговоры остановлены')
+        if not r or r['paused'] or c.execute('SELECT 1 FROM contact_stops WHERE vehicle_id=?',(r['vehicle_id'],)).fetchone() or c.execute('SELECT 1 FROM listings WHERE vehicle_id=? AND paused=1',(r['vehicle_id'],)).fetchone(): raise ValueError('Переговоры остановлены')
         if offer is not None:
             money(offer)
             if offer==0 or r['resale'] is None or offer>economics(r['resale'],r['price'],r['costs'],r['target'])['ceiling']: raise ValueError('Предложение превышает потолок или оценка не задана')

@@ -198,10 +198,13 @@ def main(*,data_dir=None,recovered=False):
             for child in widget.winfo_children(): disable(child)
         disable(frame)
         deadline=time.monotonic()+100
+        next_close_sample=time.monotonic()+30
         def drained():
-            nonlocal clean_exit
+            nonlocal clean_exit,next_close_sample
             active=any(t is not None and t.is_alive() for t in (worker_thread,vk_thread,ai_thread))
             if active:
+                if time.monotonic()>=next_close_sample:
+                    monitor.sample(); next_close_sample=time.monotonic()+30
                 if time.monotonic()>=deadline:
                     status.set('Служба ещё завершается. Блокировка данных удерживается; окно закроется после остановки.')
                 root.after(100,drained); return
@@ -256,7 +259,22 @@ def main(*,data_dir=None,recovered=False):
     root.after(0,heartbeat)
     if recovered:
         root.after(0,lambda:messagebox.showwarning('Безопасное восстановление','Предыдущий сеанс завершился аварийно. База проверена, очередь остановлена. Проверьте журнал и незавершённые действия перед ручным запуском.',parent=root))
-    root.mainloop()
+    try:
+        root.mainloop()
+    finally:
+        # Also cover root.quit()/mainloop exceptions: workers cannot outlive the
+        # data-directory lock held by run_desktop, even outside WM_DELETE_WINDOW.
+        closing.set(); worker_stop.set(); vk_stop.set()
+        try:
+            for thread in (worker_thread,vk_thread,ai_thread):
+                if thread is not None and thread.ident is not None: thread.join()
+            if owned_model is not None: owned_model.stop()
+            if not clean_exit:
+                try: monitor.close(clean=False)
+                except Exception: pass
+        finally:
+            try: root.destroy()
+            except tk.TclError: pass
     return clean_exit
 if __name__=='__main__':
     from run import main as entrypoint

@@ -29,6 +29,14 @@ class DealTests(unittest.TestCase):
     def test_stopped(self):
         self.r.run_once(); mid=self.s.messages(self.i)[-1]['id']; self.r.command('стоп')
         with self.assertRaises(ValueError): self.d.mark_sent(mid)
+    def test_legacy_inconsistent_sibling_pause_blocks_sent_confirmation(self):
+        vin='XTA219010N0000005'
+        self.s.ingest('manual','1','Accord',700000,vin=vin)
+        sibling=self.s.ingest('other','same','Accord',700000,vin=vin)
+        mid=self.s.draft(self.i,'Есть ли документы?')
+        with self.s.db() as c: c.execute('UPDATE listings SET paused=1 WHERE id=?',(sibling,))
+        with self.assertRaises(ValueError): self.d.mark_sent(mid)
+        self.assertEqual(self.s.messages(self.i)[-1]['status'],'draft')
     def test_budget_changed(self):
         self.s.set_economics(self.i,900000,0,100000); mid=self.s.draft(self.i,'За 700000?',700000); self.r.command('бюджет 500000'); self.r.command('подтвердить бюджет 500000')
         with self.assertRaises(ValueError): self.d.mark_sent(mid)

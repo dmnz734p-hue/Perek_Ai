@@ -4,20 +4,61 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 Set-Location (Split-Path $PSScriptRoot -Parent)
 if ($env:OS -ne 'Windows_NT') { throw 'Native Windows x64 build host is required' }
-function CheckExit { if ($LASTEXITCODE -ne 0) { throw "Build step failed: $LASTEXITCODE" } }
-& $Python -c "import sys,struct,importlib.metadata as m; assert sys.version_info[:2] == (3,12) and struct.calcsize('P') == 8; assert m.version('pyinstaller') == '6.11.1'"
-CheckExit
-if (!$Iscc) { $Iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe' }
-if (!(Test-Path $Iscc)) { throw 'Inno Setup 6.3.3 compiler required on build machine' }
-$compiler = (Get-Item -LiteralPath $Iscc).VersionInfo
-if ($compiler.FileMajorPart -ne 6 -or $compiler.FileMinorPart -ne 3 -or $compiler.FileBuildPart -ne 3) {
-    throw 'Build requires pinned Inno Setup 6.3.3'
-}
-# Remove only generated output; a failed build cannot leave an older installer looking current.
+# Clear only generated directories before any guard so a failed preflight has fresh evidence.
 foreach ($output in @('build','dist','release')) {
     if (Test-Path $output) { Remove-Item -Recurse -Force $output }
 }
 New-Item -ItemType Directory -Force release | Out-Null
+function CheckExit { if ($LASTEXITCODE -ne 0) { throw "Build step failed: $LASTEXITCODE" } }
+if (!$Iscc) { $Iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe' }
+$encoding = New-Object Text.UTF8Encoding($false)
+$diagnostic = [ordered]@{
+    kind = 'native-compiler-preflight'
+    platform = [Environment]::OSVersion.VersionString
+    powershell = $PSVersionTable.PSVersion.ToString()
+    required_engine_version = '6.3.3'
+    compiler_path = $Iscc
+    compiler_exists = (Test-Path -LiteralPath $Iscc)
+    launcher_file_version = $null
+    launcher_sha256 = $null
+    engine_file_version = $null
+    engine_sha256 = $null
+    probe_exit_code = $null
+    pin_verified = $false
+}
+if ($diagnostic.compiler_exists) {
+    $diagnostic.launcher_file_version = (Get-Item -LiteralPath $Iscc).VersionInfo.FileVersion
+    $diagnostic.launcher_sha256 = (Get-FileHash -LiteralPath $Iscc -Algorithm SHA256).Hash.ToLowerInvariant()
+    $engine = Join-Path (Split-Path $Iscc -Parent) 'ISCmplr.dll'
+    if (Test-Path -LiteralPath $engine) {
+        $diagnostic.engine_file_version = (Get-Item -LiteralPath $engine).VersionInfo.FileVersion
+        $diagnostic.engine_sha256 = (Get-FileHash -LiteralPath $engine -Algorithm SHA256).Hash.ToLowerInvariant()
+    }
+}
+[IO.File]::WriteAllText((Join-Path (Get-Location) 'release/compiler-preflight.json'), ($diagnostic | ConvertTo-Json), $encoding)
+if (!$diagnostic.compiler_exists) { throw 'Inno Setup 6.3.3 compiler required on build machine; see compiler-preflight.json' }
+# ISCC.exe itself intentionally has resource FileVersion 0.0.0.0 in official6.3.3.
+# Compile an output-disabled, payload-free probe and pin the loaded compiler engine.
+$probe = Join-Path (Get-Location) 'release/compiler-probe.iss'
+$probeSource = @'
+[Setup]
+AppName=PEREKUP Compiler Probe
+AppVersion=0.0.0
+DefaultDirName={localappdata}\Programs\PerekupCompilerProbe
+PrivilegesRequired=lowest
+Output=no
+Uninstallable=no
+'@
+[IO.File]::WriteAllText($probe, $probeSource, $encoding)
+$probeOutput = (& $Iscc '/O-' $probe 2>&1 | Out-String)
+$diagnostic.probe_exit_code = $LASTEXITCODE
+$diagnostic.pin_verified = ($diagnostic.probe_exit_code -eq 0 -and $probeOutput -match '(?m)^Compiler engine version:\s+Inno Setup\s+6\.3\.3\s*$')
+[IO.File]::WriteAllText((Join-Path (Get-Location) 'release/compiler-probe.txt'), $probeOutput, $encoding)
+[IO.File]::WriteAllText((Join-Path (Get-Location) 'release/compiler-preflight.json'), ($diagnostic | ConvertTo-Json), $encoding)
+Write-Output $probeOutput
+if (!$diagnostic.pin_verified) { throw 'Build requires actual Inno Setup compiler engine6.3.3; see compiler-preflight.json/compiler-probe.txt' }
+& $Python -c "import sys,struct,importlib.metadata as m; assert sys.version_info[:2] == (3,12) and struct.calcsize('P') == 8; assert m.version('pyinstaller') == '6.11.1'"
+CheckExit
 & $Python -m unittest discover -s tests -v *> release/tests.txt
 CheckExit
 & $Python -m PyInstaller --clean --noconfirm --onedir --windowed --name PerekupAI run.py
