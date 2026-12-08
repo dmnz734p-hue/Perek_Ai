@@ -92,6 +92,8 @@ def gui_check(*, timeout_seconds=25):
         require(container.winfo_width() > 1 and container.winfo_height() > 1, 'window_not_mapped')
         count = 0
         for widget in descendants(container):
+            if isinstance(widget,(ttk.Button,ttk.Label)):
+                require(bool(widget.winfo_ismapped()),'control_not_visible:'+widget.winfo_class()+':'+str(widget.cget('text')))
             if not widget.winfo_ismapped() or isinstance(widget, tkinter.Toplevel): continue
             parent = widget.master
             if not parent.winfo_ismapped(): continue
@@ -103,7 +105,7 @@ def gui_check(*, timeout_seconds=25):
                     'widget_outside_parent:' + widget.winfo_class())
             if isinstance(widget, (ttk.Button, ttk.Label)):
                 require(width >= widget.winfo_reqwidth() and height >= widget.winfo_reqheight(),
-                        'clipped_control:' + widget.winfo_class())
+                        'clipped_control:' + widget.winfo_class()+':'+str(widget.cget('text')))
             count += 1
         require(container.winfo_rootx() >= 0 and container.winfo_rooty() >= 0
                 and container.winfo_rootx()+container.winfo_width() <= container.winfo_screenwidth()

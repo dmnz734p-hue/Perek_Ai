@@ -30,14 +30,17 @@ def main(*,data_dir=None,recovered=False):
     ttk.Label(frame,text='PEREKUP AI PRO',style='Title.TLabel').pack(anchor='w')
     ttk.Label(frame,text='Локальный режим · ручной импорт · черновики · автоматическая отправка отключена').pack(anchor='w',pady=(0,12))
     toolbar=ttk.Frame(frame); toolbar.pack(fill='x')
-    cols=('title','source','price','region','paused'); tree=ttk.Treeview(frame,columns=cols,show='headings',height=6)
+    # Reserve controls before allocating the expanding card/list area. A small
+    # screen may reduce those panes, but cannot hide Stop or backup controls.
+    footer=ttk.Frame(frame); footer.pack(side='bottom',fill='x')
+    cols=('title','source','price','region','paused'); tree=ttk.Treeview(frame,columns=cols,show='headings',height=3 if height<700 else 6)
     for key,label,w in zip(cols,['Автомобиль','Источник','Цена, ₽','Регион','Статус'],[280,120,110,180,120]): tree.heading(key,text=label); tree.column(key,width=w)
     tree.pack(fill='x',pady=8)
     detail_frame=ttk.Frame(frame); detail_frame.pack(fill='both',expand=True)
     details=tk.Text(detail_frame,height=6,wrap='word',font=(family,11)); details.pack(side='left',fill='both',expand=True)
     detail_scroll=ttk.Scrollbar(detail_frame,orient='vertical',command=details.yview); detail_scroll.pack(side='right',fill='y')
     details.configure(state='disabled',yscrollcommand=detail_scroll.set)
-    status=tk.StringVar(value='Готово'); ttk.Label(frame,textvariable=status).pack(anchor='w',pady=5)
+    status=tk.StringVar(value='Готово'); ttk.Label(footer,textvariable=status).pack(anchor='w',pady=5)
     def selected():
         x=tree.selection()
         if not x: raise ValueError('Выберите автомобиль')
@@ -133,9 +136,9 @@ def main(*,data_dir=None,recovered=False):
         p=filedialog.asksaveasfilename(defaultextension='.sqlite',filetypes=[('SQLite','*.sqlite')]);
         if p: db.backup(p); status.set('Резервная копия сохранена и проверена')
     for label,fn in [('Добавить / обновить',add),('Экономика',calc),('Ответ продавца',lambda:record('seller')),('Моё сообщение',lambda:record('owner')),('Черновик',draft)]: ttk.Button(toolbar,text=label,command=guarded(fn)).pack(side='left',padx=2)
-    bar=ttk.Frame(frame); bar.pack(fill='x',pady=6); ai_button=ttk.Button(bar,text='Черновик Qwen',command=guarded(ai)); ai_button.pack(side='left',padx=2)
+    bar=ttk.Frame(footer); bar.pack(fill='x',pady=6); ai_button=ttk.Button(bar,text='Черновик Qwen',command=guarded(ai)); ai_button.pack(side='left',padx=2)
     for label,fn in [('Пауза / продолжить',pause),('Закрыть задачу',complete),('Резервная копия',backup)]: ttk.Button(bar,text=label,command=guarded(fn)).pack(side='left',padx=2)
-    controls=ttk.Frame(frame); controls.pack(fill='x',pady=4)
+    controls=ttk.Frame(footer); controls.pack(fill='x',pady=4)
     def import_json():
         path=filedialog.askopenfilename(filetypes=[('JSON','*.json')]);
         if not path: return
@@ -253,9 +256,9 @@ def main(*,data_dir=None,recovered=False):
         if not dest: return
         db.restore_to(source,dest)
         messagebox.showinfo('Восстановление','База восстановлена в новый файл и проверена. Переключение рабочей базы выполняется только при полностью закрытой программе. Текущая база продолжает работать.')
-    dealbar=ttk.Frame(frame); dealbar.pack(fill='x',pady=3)
+    dealbar=ttk.Frame(footer); dealbar.pack(fill='x',pady=3)
     for label,fn in [('Цена продавца',seller_offer),('Подтвердить отправку',confirmed_sent),('Оценка по аналогам',market),('Мои мастера',repair_quote),('KPI',kpi)]: ttk.Button(dealbar,text=label,command=guarded(fn)).pack(side='left',padx=2)
-    moneybar=ttk.Frame(frame); moneybar.pack(fill='x',pady=3)
+    moneybar=ttk.Frame(footer); moneybar.pack(fill='x',pady=3)
     for label,fn in [('Резерв капитала',reserve),('Снять резерв',lambda:capital.release(selected())),('Капитал',finances),('Восстановить в новый файл',restore_copy),('Измерения',measurements)]: ttk.Button(moneybar,text=label,command=guarded(fn)).pack(side='left',padx=2)
     tree.bind('<<TreeviewSelect>>',show); root.protocol('WM_DELETE_WINDOW',close); refresh(); root.after(350,pump)
     root.after(0,heartbeat)
