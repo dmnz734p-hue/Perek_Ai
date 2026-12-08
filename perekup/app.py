@@ -1,0 +1,153 @@
+import os, threading, json, queue, tkinter as tk
+from tkinter import ttk, messagebox, simpledialog, filedialog
+from pathlib import Path
+from perekup.core import Store,economics
+from perekup.llm import draft_local
+from perekup.runtime import Runtime
+from perekup.vk import VKBot
+from perekup.deals import Desk, estimate_market
+
+def main():
+    db=Store(Path(os.getenv('LOCALAPPDATA') or Path.home()/'.local/share')/'PerekupAI'/'data.sqlite')
+    runtime=Runtime(db); desk=Desk(runtime); events=queue.Queue(); closing=threading.Event(); worker_stop=threading.Event(); vk_stop=threading.Event(); vk_thread=None; worker_thread=None
+    root=tk.Tk(); root.title('PEREKUP AI PRO | Локальное ядро 0.3'); root.geometry('1050x720'); root.minsize(800,550)
+    style=ttk.Style(root); style.configure('Treeview',rowheight=29); style.configure('Title.TLabel',font=('Segoe UI',20,'bold'))
+    frame=ttk.Frame(root,padding=18); frame.pack(fill='both',expand=True)
+    ttk.Label(frame,text='PEREKUP AI PRO',style='Title.TLabel').pack(anchor='w')
+    ttk.Label(frame,text='Локальный режим · ручной импорт · черновики · автоматическая отправка отключена').pack(anchor='w',pady=(0,12))
+    toolbar=ttk.Frame(frame); toolbar.pack(fill='x')
+    cols=('title','source','price','region','paused'); tree=ttk.Treeview(frame,columns=cols,show='headings',height=9)
+    for key,label,w in zip(cols,['Автомобиль','Источник','Цена, ₽','Регион','Статус'],[280,120,110,180,120]): tree.heading(key,text=label); tree.column(key,width=w)
+    tree.pack(fill='x',pady=8)
+    details=tk.Text(frame,height=12,wrap='word',font=('Segoe UI',11)); details.pack(fill='both',expand=True); details.configure(state='disabled')
+    status=tk.StringVar(value='Готово'); ttk.Label(frame,textvariable=status).pack(anchor='w',pady=5)
+    def selected():
+        x=tree.selection()
+        if not x: raise ValueError('Выберите автомобиль')
+        return int(x[0])
+    def guarded(fn):
+        def go():
+            try: fn()
+            except Exception as e: messagebox.showerror('PEREKUP AI',str(e),parent=root)
+        return go
+    def refresh(i=None):
+        for item in tree.get_children(): tree.delete(item)
+        for r in db.all(): tree.insert('', 'end',iid=str(r['id']),values=(r['title'],r['source'],f"{r['price']:,}".replace(',',' '),r['region'],'Пауза' if r['paused'] else 'Открыт'))
+        if i and tree.exists(str(i)): tree.selection_set(str(i)); show()
+        t=db.next_task(); status.set(f"Следующая задача: {t['kind']} / карточка {t['listing_id']}" if t else 'Очередь пуста')
+    def show(event=None):
+        try: i=selected()
+        except ValueError: return
+        r=db.get(i); lines=[r['title'],r['url'],'История цены: '+' → '.join(str(x['price']) for x in db.history(i))]
+        if r['resale'] is not None:
+            e=economics(r['resale'],r['price'],r['costs'],r['target']); lines += [f"Потолок закупки: {e['ceiling']:,} ₽ · прибыль по текущей цене: {e['profit']:,} ₽"]
+        d=desk.summary(i); lines += [f"Статус: {d['state']} | Цена продавца: {d['seller_price']} | Прогноз прибыли: {d['profit']}",'', 'Переписка (статус отправки подтверждается владельцем):']+[f"#{m['id']} {m['role']} / {m['status']}: {m['body']}" for m in db.messages(i)]
+        details.configure(state='normal'); details.delete('1.0','end'); details.insert('1.0','\n'.join(lines)); details.configure(state='disabled')
+    def ask(label,initial=''):
+        v=simpledialog.askstring('PEREKUP AI',label,initialvalue=initial,parent=root)
+        if v is None: raise ValueError('Операция отменена')
+        return v
+    def add():
+        src=ask('Источник (название площадки)','manual'); eid=ask('ID объявления или постоянная ссылка'); title=ask('Марка, модель, год'); price=int(ask('Цена, рублей')); url=ask('Ссылка (необязательно)'); region=ask('Регион','Волгоград'); seller=ask('Тип продавца','неизвестно'); vin=ask('VIN (необязательно)'); refresh(db.ingest(src,eid,title,price,url,region,seller,vin))
+    def calc():
+        i=selected(); r=db.get(i); resale=int(ask('Ожидаемая цена быстрой продажи',str(r['resale'] or r['price']))); costs=int(ask('Все расходы, налоги и резерв',str(r['costs'] or 0))); target=int(ask('Минимальная чистая прибыль',str(r['target'] if r['target'] is not None else 100000))); db.set_economics(i,resale,costs,target); refresh(i)
+    def record(role):
+        i=selected(); db.record_message(i,role,ask('Вставьте фактически полученное/отправленное сообщение')); refresh(i)
+    def draft():
+        i=selected(); body=ask('Черновик сообщения (не отправляется)'); price=ask('Цена предложения, ₽ (пусто, если вопрос без цены)'); db.draft(i,body,int(price) if price else None); refresh(i)
+    def ai():
+        i=selected(); r=db.get(i)
+        if r['paused']: raise ValueError('Переговоры остановлены')
+        model=ask('Локальная модель (уже установлена, облако отключено)','qwen3.5:9b'); history=db.messages(i); status.set('Локальная модель формирует черновик…'); ai_button.config(state='disabled')
+        def work():
+            try: result=draft_local(r,history,model); error=None
+            except Exception as exc: result=None; error=str(exc)
+            def done():
+                ai_button.config(state='normal')
+                if error: status.set('Модель недоступна'); messagebox.showerror('Локальный ИИ',error); return
+                try:
+                    body=simpledialog.askstring('Проверка черновика','Проверьте текст перед сохранением. Не отправляется.',initialvalue=result,parent=root)
+                    if body: db.draft(i,body); refresh(i)
+                except Exception as e: messagebox.showerror('PEREKUP AI',str(e))
+            root.after(0,done)
+        threading.Thread(target=work,daemon=True).start()
+    def pause():
+        i=selected(); r=db.get(i); db.set_paused(i,not r['paused']); refresh(i)
+    def complete():
+        t=db.next_task()
+        if t and messagebox.askyesno('Очередь',f"Отметить задачу {t['kind']} по карточке {t['listing_id']} выполненной?"): db.finish_task(t['id']); refresh()
+    def backup():
+        p=filedialog.asksaveasfilename(defaultextension='.sqlite',filetypes=[('SQLite','*.sqlite')]);
+        if p: db.backup(p); status.set('Резервная копия сохранена')
+    for label,fn in [('Добавить / обновить',add),('Экономика',calc),('Ответ продавца',lambda:record('seller')),('Моё сообщение',lambda:record('owner')),('Черновик',draft)]: ttk.Button(toolbar,text=label,command=guarded(fn)).pack(side='left',padx=2)
+    bar=ttk.Frame(frame); bar.pack(fill='x',pady=6); ai_button=ttk.Button(bar,text='Черновик Qwen',command=guarded(ai)); ai_button.pack(side='left',padx=2)
+    for label,fn in [('Пауза / продолжить',pause),('Закрыть задачу',complete),('Резервная копия',backup)]: ttk.Button(bar,text=label,command=guarded(fn)).pack(side='left',padx=2)
+    controls=ttk.Frame(frame); controls.pack(fill='x',pady=4)
+    def import_json():
+        path=filedialog.askopenfilename(filetypes=[('JSON','*.json')]);
+        if not path: return
+        if Path(path).stat().st_size>16*1024*1024: raise ValueError('Файл больше 16 МБ')
+        rows=json.loads(Path(path).read_text(encoding='utf-8-sig')); ids=runtime.import_rows(rows); refresh(); status.set(f'Обработано карточек: {len(ids)}')
+    def command():
+        result=runtime.command(ask('Команда директору','статус')); refresh(); messagebox.showinfo('Директор',result,parent=root)
+    def start_worker():
+        nonlocal worker_thread
+        if worker_thread and worker_thread.is_alive(): return
+        runtime.command('запуск'); worker_stop.clear()
+        def work():
+            while not closing.is_set() and not worker_stop.is_set():
+                try:
+                    r=runtime.run_once()
+                    if r: events.put(('local',r))
+                except Exception as e: events.put(('error','Очередь: '+str(e))); break
+                worker_stop.wait(0.5 if r else 2)
+        worker_thread=threading.Thread(target=work,daemon=True); worker_thread.start(); status.set('Локальная очередь запущена')
+    def stop_worker():
+        runtime.command('стоп'); worker_stop.set(); status.set('Локальная очередь остановлена')
+    def connect_vk():
+        nonlocal vk_thread
+        if vk_thread and vk_thread.is_alive(): raise ValueError('ВК уже подключается или работает')
+        group=int(ask('ID сообщества VK')); owner=int(ask('Ваш личный VK ID'))
+        token=simpledialog.askstring('ВКонтакте','Токен сообщества (хранится только в памяти этой сессии)',show='*',parent=root)
+        if not token: return
+        bot=VKBot(runtime,group,owner,token); vk_stop.clear()
+        def work():
+            try: bot.run(vk_stop)
+            except Exception: events.put(('error','ВК остановлен: проверьте сеть, права и настройки Long Poll.'))
+            finally: events.put(('vk_end','ВК отключён'))
+        vk_thread=threading.Thread(target=work,daemon=True); vk_thread.start(); status.set('ВК: соединение запрошено, не подтверждено')
+    def pump():
+        if closing.is_set(): return
+        changed=False; last=None
+        for _ in range(50):
+            try: typ,data=events.get_nowait()
+            except queue.Empty: break
+            if typ=='local': changed=True; last=f"#{data['listing_id']}: {data['reason']}"
+            else: last=data
+        if changed:
+            selection=tree.selection(); refresh(int(selection[0]) if selection else None)
+        if last: status.set(last)
+        root.after(350,pump)
+    def close():
+        closing.set(); worker_stop.set(); vk_stop.set(); root.destroy()
+    for label,fn in [('Импорт JSON',import_json),('Директор',command),('Запустить очередь',start_worker),('Стоп',stop_worker),('Подключить ВК',connect_vk),('Отключить ВК',vk_stop.set)]: ttk.Button(controls,text=label,command=guarded(fn)).pack(side='left',padx=2)
+    def seller_offer():
+        i=selected(); mid=int(ask('ID исходного сообщения продавца (смотрите переписку)')); price=int(ask('Предложенная продавцом сумма в рублях')); conditions=ask('Условия предложения и что ещё проверить'); desk.offer(i,mid,price,conditions); refresh(i)
+    def confirmed_sent():
+        i=selected(); drafts=[m for m in db.messages(i) if m['status']=='draft']
+        if not drafts: raise ValueError('Нет актуальных черновиков')
+        m=drafts[-1]
+        if messagebox.askyesno('Подтверждение владельца',f"Вы уже отправили именно этот текст вручную?\n\n{m['body']}"):
+            desk.mark_sent(m['id']); refresh(i)
+    def market():
+        i=selected(); text=ask('Введите цены не менее пяти проверенных независимых аналогов через пробел'); values=[int(x) for x in text.split()]; result=estimate_market([(str(j),x) for j,x in enumerate(values)])
+        if messagebox.askyesno('Сценарная оценка (не подтверждённые цены продаж)',f"Медиана объявлений: {result['asking_median']:,} ₽\nБыстрая продажа (гипотеза): {result['quick_sale']:,} ₽\nИспользовать сценарий как оценку владельца?"):
+            costs=int(ask('Все расходы, налоги и резерв')); target=int(ask('Целевая чистая прибыль','100000')); db.set_economics(i,result['quick_sale'],costs,target); refresh(i)
+    def repair_quote():
+        category=ask('Работа, например покраска двери'); source=ask('Мастер или источник'); price=int(ask('Подтверждённая полная стоимость')); desk.cost(category,source,price); messagebox.showinfo('Расценки',str(desk.cost_summary(category.strip())))
+    def kpi():
+        d=desk.kpi(); messagebox.showinfo('Фактические записи',f"Карточек: {d['listings']}\nЧерновиков: {d['drafts']}\nОтправлено по данным владельца: {d['sent']}\nОтветов: {d['replies']}\nЦеновых предложений: {d['offers']}")
+    dealbar=ttk.Frame(frame); dealbar.pack(fill='x',pady=3)
+    for label,fn in [('Цена продавца',seller_offer),('Подтвердить отправку',confirmed_sent),('Оценка по аналогам',market),('Мои мастера',repair_quote),('KPI',kpi)]: ttk.Button(dealbar,text=label,command=guarded(fn)).pack(side='left',padx=2)
+    tree.bind('<<TreeviewSelect>>',show); root.protocol('WM_DELETE_WINDOW',close); refresh(); root.after(350,pump); root.mainloop()
+if __name__=='__main__': main()

@@ -1,0 +1,43 @@
+test_draft_is_not_sent (test_core.CoreTests.test_draft_is_not_sent) ... ok
+test_duplicate_vin (test_core.CoreTests.test_duplicate_vin) ... ok
+test_economics (test_core.CoreTests.test_economics) ... ok
+test_invalid_money (test_core.CoreTests.test_invalid_money) ... ok
+test_manual_takeover (test_core.CoreTests.test_manual_takeover) ... ok
+test_no_contact (test_core.CoreTests.test_no_contact) ... ok
+test_over_ceiling (test_core.CoreTests.test_over_ceiling) ... ok
+test_price_history (test_core.CoreTests.test_price_history) ... ok
+test_priority_and_restart (test_core.CoreTests.test_priority_and_restart) ... ok
+test_refusal_cannot_be_resumed (test_core.CoreTests.test_refusal_cannot_be_resumed) ... ok
+test_refusal_inherited_by_new_listing (test_core.CoreTests.test_refusal_inherited_by_new_listing) ... ok
+test_reply_idempotency (test_core.CoreTests.test_reply_idempotency) ... ok
+test_budget_changed (test_deals.DealTests.test_budget_changed) ... ok
+test_costs (test_deals.DealTests.test_costs) ... ok
+test_kpi (test_deals.DealTests.test_kpi) ... ok
+test_market (test_deals.DealTests.test_market) ... ok
+test_market_insufficient (test_deals.DealTests.test_market_insufficient) ... ok
+test_no_invented_offer (test_deals.DealTests.test_no_invented_offer) ... ok
+test_offer_evidence (test_deals.DealTests.test_offer_evidence) ... ok
+test_owner_sent_and_duplicate (test_deals.DealTests.test_owner_sent_and_duplicate) ... ok
+test_stale_draft (test_deals.DealTests.test_stale_draft) ... ok
+test_stopped (test_deals.DealTests.test_stopped) ... ok
+test_unknown_cost (test_deals.DealTests.test_unknown_cost) ... ok
+test_budget_confirmation (test_runtime.RuntimeTests.test_budget_confirmation) ... ok
+test_budget_limit (test_runtime.RuntimeTests.test_budget_limit) ... ok
+test_counteroffer_is_not_agreed (test_runtime.RuntimeTests.test_counteroffer_is_not_agreed) ... ok
+test_idempotent_command (test_runtime.RuntimeTests.test_idempotent_command) ... ok
+test_import (test_runtime.RuntimeTests.test_import) ... ok
+test_market_price_not_hard_filter (test_runtime.RuntimeTests.test_market_price_not_hard_filter) ... ok
+test_no_price_without_economics (test_runtime.RuntimeTests.test_no_price_without_economics) ... ok
+test_owner_event (test_runtime.RuntimeTests.test_owner_event) ... ok
+test_priority_and_draft (test_runtime.RuntimeTests.test_priority_and_draft) ... ok
+test_refusal (test_runtime.RuntimeTests.test_refusal) ... ok
+test_restart_no_repeat (test_runtime.RuntimeTests.test_restart_no_repeat) ... ok
+test_seller_reply_supersedes_draft (test_runtime.RuntimeTests.test_seller_reply_supersedes_draft) ... ok
+test_simultaneous_workers_one_draft (test_runtime.RuntimeTests.test_simultaneous_workers_one_draft) ... ok
+test_stop_persistent (test_runtime.RuntimeTests.test_stop_persistent) ... ok
+test_vk_only_owner_response (test_runtime.RuntimeTests.test_vk_only_owner_response) ... ok
+
+----------------------------------------------------------------------
+Ran 38 tests in 0.980s
+
+OK
