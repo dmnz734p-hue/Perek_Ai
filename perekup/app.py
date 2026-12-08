@@ -1,5 +1,6 @@
-import os, threading, json, queue, tkinter as tk
+import os, threading, json, queue, time, tkinter as tk
 from tkinter import ttk, messagebox, simpledialog, filedialog
+from tkinter import font as tkfont
 from pathlib import Path
 from perekup.core import Store,economics
 from perekup.llm import draft_local
@@ -7,20 +8,30 @@ from perekup.runtime import Runtime
 from perekup.vk import VKBot
 from perekup.deals import Desk, estimate_market
 from perekup.finance import CapitalBook
+from perekup.cards import build_deal_card, render_deal_card
+from perekup.soak import Monitor
 
-def main():
-    db=Store(Path(os.getenv('LOCALAPPDATA') or Path.home()/'.local/share')/'PerekupAI'/'data.sqlite')
-    runtime=Runtime(db); desk=Desk(runtime); capital=CapitalBook(runtime); events=queue.Queue(); closing=threading.Event(); worker_stop=threading.Event(); vk_stop=threading.Event(); vk_thread=None; worker_thread=None
-    root=tk.Tk(); root.title('PEREKUP AI PRO | Локальное ядро 0.3'); root.geometry('1050x720'); root.minsize(800,550)
-    style=ttk.Style(root); style.configure('Treeview',rowheight=29); style.configure('Title.TLabel',font=('Segoe UI',20,'bold'))
+def main(*,data_dir=None,recovered=False):
+    data_dir=Path(data_dir) if data_dir is not None else Path(os.getenv('LOCALAPPDATA') or Path.home()/'.local/share')/'PerekupAI'
+    db=Store(data_dir/'data.sqlite')
+    runtime=Runtime(db); desk=Desk(runtime); capital=CapitalBook(runtime); events=queue.Queue(); closing=threading.Event(); worker_stop=threading.Event(); vk_stop=threading.Event(); vk_thread=None; worker_thread=None; ai_thread=None; clean_exit=False
+    monitor=Monitor(db)
+    root=tk.Tk(); root.title('PEREKUP AI PRO | Локальное ядро 0.3'); root.geometry('1050x720'); root.minsize(950,650)
+    family='Segoe UI' if os.name=='nt' else 'DejaVu Sans'
+    for name in ('TkDefaultFont','TkTextFont','TkMenuFont','TkHeadingFont','TkCaptionFont'):
+        tkfont.nametofont(name,root=root).configure(family=family,size=10)
+    style=ttk.Style(root); style.configure('Treeview',rowheight=29); style.configure('Title.TLabel',font=(family,20,'bold'))
     frame=ttk.Frame(root,padding=18); frame.pack(fill='both',expand=True)
     ttk.Label(frame,text='PEREKUP AI PRO',style='Title.TLabel').pack(anchor='w')
     ttk.Label(frame,text='Локальный режим · ручной импорт · черновики · автоматическая отправка отключена').pack(anchor='w',pady=(0,12))
     toolbar=ttk.Frame(frame); toolbar.pack(fill='x')
-    cols=('title','source','price','region','paused'); tree=ttk.Treeview(frame,columns=cols,show='headings',height=9)
+    cols=('title','source','price','region','paused'); tree=ttk.Treeview(frame,columns=cols,show='headings',height=6)
     for key,label,w in zip(cols,['Автомобиль','Источник','Цена, ₽','Регион','Статус'],[280,120,110,180,120]): tree.heading(key,text=label); tree.column(key,width=w)
     tree.pack(fill='x',pady=8)
-    details=tk.Text(frame,height=12,wrap='word',font=('Segoe UI',11)); details.pack(fill='both',expand=True); details.configure(state='disabled')
+    detail_frame=ttk.Frame(frame); detail_frame.pack(fill='both',expand=True)
+    details=tk.Text(detail_frame,height=8,wrap='word',font=(family,11)); details.pack(side='left',fill='both',expand=True)
+    detail_scroll=ttk.Scrollbar(detail_frame,orient='vertical',command=details.yview); detail_scroll.pack(side='right',fill='y')
+    details.configure(state='disabled',yscrollcommand=detail_scroll.set)
     status=tk.StringVar(value='Готово'); ttk.Label(frame,textvariable=status).pack(anchor='w',pady=5)
     def selected():
         x=tree.selection()
@@ -39,15 +50,23 @@ def main():
     def show(event=None):
         try: i=selected()
         except ValueError: return
-        r=db.get(i); lines=[r['title'],r['url'],'История цены: '+' → '.join(str(x['price']) for x in db.history(i))]
-        if r['resale'] is not None:
-            e=economics(r['resale'],r['price'],r['costs'],r['target']); cap=desk.summary(i)['ceiling']; lines += [f"Потолок закупки с учётом капитала: {cap:,} ₽ · прогноз прибыли по цене объявления: {e['profit']:,} ₽"]
-        d=desk.summary(i); lines += [f"Статус: {d['state']} | Цена продавца: {d['seller_price']} | Прогноз прибыли: {d['profit']}",'', 'Переписка (статус отправки подтверждается владельцем):']+[f"#{m['id']} {m['role']} / {m['status']}: {m['body']}" for m in db.messages(i)]
+        with db.db() as c: card=build_deal_card(c,i)
+        lines=[render_deal_card(card),'', 'Переписка (статус отправки подтверждается владельцем):']+[f"#{m['id']} {m['role']} / {m['status']}: {m['body']}" for m in db.messages(i)]
         details.configure(state='normal'); details.delete('1.0','end'); details.insert('1.0','\n'.join(lines)); details.configure(state='disabled')
     def ask(label,initial=''):
         v=simpledialog.askstring('PEREKUP AI',label,initialvalue=initial,parent=root)
         if v is None: raise ValueError('Операция отменена')
         return v
+    def report(title,body):
+        dialog=tk.Toplevel(root); dialog.title(title); dialog.transient(root)
+        width=min(850,root.winfo_screenwidth()-80); height=min(600,root.winfo_screenheight()-160)
+        dialog.geometry(f'{width}x{height}'); dialog.minsize(400,250)
+        ttk.Button(dialog,text='Закрыть',command=dialog.destroy).pack(side='bottom',pady=8)
+        container=ttk.Frame(dialog,padding=10); container.pack(fill='both',expand=True)
+        text=tk.Text(container,wrap='word',font=(family,11)); text.pack(side='left',fill='both',expand=True)
+        scroll=ttk.Scrollbar(container,orient='vertical',command=text.yview); scroll.pack(side='right',fill='y')
+        text.configure(yscrollcommand=scroll.set); text.insert('1.0',body); text.configure(state='disabled')
+        dialog.bind('<Escape>',lambda event:dialog.destroy()); dialog.grab_set(); text.focus_set()
     def add():
         src=ask('Источник (название площадки)','manual'); eid=ask('ID объявления или постоянная ссылка'); title=ask('Марка, модель, год'); price=int(ask('Цена, рублей')); url=ask('Ссылка (необязательно)'); region=ask('Регион','Волгоград'); seller=ask('Тип продавца','неизвестно'); vin=ask('VIN (необязательно)'); refresh(db.ingest(src,eid,title,price,url,region,seller,vin))
     def calc():
@@ -57,6 +76,7 @@ def main():
     def draft():
         i=selected(); body=ask('Черновик сообщения (не отправляется)'); price=ask('Цена предложения, ₽ (пусто, если вопрос без цены)'); db.draft(i,body,int(price) if price else None); refresh(i)
     def ai():
+        nonlocal ai_thread
         i=selected(); r=db.get(i)
         if r['paused']: raise ValueError('Переговоры остановлены')
         model=ask('Локальная модель (уже установлена, облако отключено)','qwen3.5:9b'); history=db.messages(i); status.set('Локальная модель формирует черновик…'); ai_button.config(state='disabled')
@@ -71,10 +91,19 @@ def main():
                     if current!=r or current_history!=history:
                         raise ValueError('Карточка или переписка изменились во время генерации. Сформируйте новый черновик.')
                     body=simpledialog.askstring('Проверка черновика','Проверьте текст перед сохранением. Не отправляется.',initialvalue=result,parent=root)
-                    if body: db.draft(i,body); refresh(i)
+                    if body:
+                        # A Tk modal continues dispatching events. Compare again
+                        # after the owner finishes reviewing, inside the write tx.
+                        with db.db() as c:
+                            current=c.execute('SELECT * FROM listings WHERE id=?',(i,)).fetchone()
+                            current_history=[dict(m) for m in c.execute('SELECT * FROM messages WHERE listing_id=? ORDER BY id',(i,))]
+                            if dict(current)!=r or current_history!=history:
+                                raise ValueError('Данные изменились во время проверки. Сформируйте новый черновик.')
+                            db._draft(c,i,body)
+                        refresh(i)
                 except Exception as e: messagebox.showerror('PEREKUP AI',str(e))
             events.put(('callback',done))
-        threading.Thread(target=work,daemon=True).start()
+        ai_thread=threading.Thread(target=work,daemon=True); ai_thread.start()
     def pause():
         i=selected(); r=db.get(i); db.set_paused(i,not r['paused']); refresh(i)
     def complete():
@@ -93,7 +122,7 @@ def main():
         if Path(path).stat().st_size>16*1024*1024: raise ValueError('Файл больше 16 МБ')
         rows=json.loads(Path(path).read_text(encoding='utf-8-sig')); ids=runtime.import_rows(rows); refresh(); status.set(f'Обработано карточек: {len(ids)}')
     def command():
-        result=runtime.command(ask('Команда директору','статус')); refresh(); messagebox.showinfo('Директор',result,parent=root)
+        result=runtime.command(ask('Команда директору','статус')); refresh(); report('Директор',result)
     def start_worker():
         nonlocal worker_thread
         if worker_thread and worker_thread.is_alive(): return
@@ -133,8 +162,40 @@ def main():
             selection=tree.selection(); refresh(int(selection[0]) if selection else None)
         if last: status.set(last)
         root.after(350,pump)
+    def heartbeat():
+        if closing.is_set(): return
+        result=monitor.sample()
+        if not result['persisted'] or result['errors']:
+            worker_stop.set(); vk_stop.set()
+            try: runtime.command('стоп')
+            except Exception: pass
+            status.set('Проверка состояния выявила ошибку. Очередь остановлена; требуется проверка журнала.')
+        root.after(30000,heartbeat)
     def close():
-        closing.set(); worker_stop.set(); vk_stop.set(); root.destroy()
+        if closing.is_set(): return
+        closing.set(); worker_stop.set(); vk_stop.set()
+        status.set('Завершение: ожидаем остановки очереди, VK и локальной модели…')
+        def disable(widget):
+            if isinstance(widget,ttk.Button): widget.configure(state='disabled')
+            for child in widget.winfo_children(): disable(child)
+        disable(frame)
+        deadline=time.monotonic()+100
+        def drained():
+            nonlocal clean_exit
+            active=any(t is not None and t.is_alive() for t in (worker_thread,vk_thread,ai_thread))
+            if active:
+                if time.monotonic()>=deadline:
+                    status.set('Служба ещё завершается. Блокировка данных удерживается; окно закроется после остановки.')
+                root.after(100,drained); return
+            if not active:
+                try:
+                    runtime.command('стоп')
+                    measured=monitor.close(clean=True)
+                    clean_exit=measured['clean_shutdown'] is True and measured['sampling_healthy']
+                except Exception:
+                    clean_exit=False
+            root.destroy()
+        drained()
     for label,fn in [('Импорт JSON',import_json),('Директор',command),('Запустить очередь',start_worker),('Стоп',stop_worker),('Подключить ВК',connect_vk),('Отключить ВК',vk_stop.set)]: ttk.Button(controls,text=label,command=guarded(fn)).pack(side='left',padx=2)
     def seller_offer():
         i=selected(); mid=int(ask('ID исходного сообщения продавца (смотрите переписку)')); price=int(ask('Предложенная продавцом сумма в рублях')); conditions=ask('Условия предложения и что ещё проверить'); desk.offer(i,mid,price,conditions); refresh(i)
@@ -157,6 +218,9 @@ def main():
         capital.reserve(i,purchase); refresh(i)
     def finances():
         d=capital.summary(); messagebox.showinfo('Капитал — планирование',f"Бюджет: {d['budget']:,} ₽\nРезервы (закупка + расходы): {d['reserved']:,} ₽\nДоступно: {d['available']:,} ₽\nПревышение после изменений: {d['overcommitted']:,} ₽")
+    def measurements():
+        d=monitor.report()
+        report('Измерения текущего сеанса',f"Сеанс: {d['run_id']}\nФактически измерено: {d['measured_seconds']:.1f} секунд\nСэмплов: {d['sample_count']}\nОшибок: {d['error_count']}\nПроверок базы: {d['integrity_checks']}\nРазрывов heartbeat: {d['gap_count']}\nТребование 168 часов: {'выполнено для этого измерения' if d['duration_requirement_met'] else 'не выполнено'}\nЭто измерение не подтверждает продуктовую приёмку, Windows, модели или живые интеграции.")
     def restore_copy():
         source=filedialog.askopenfilename(title='Проверить и восстановить резервную копию',filetypes=[('SQLite','*.sqlite')])
         if not source: return
@@ -168,6 +232,13 @@ def main():
     dealbar=ttk.Frame(frame); dealbar.pack(fill='x',pady=3)
     for label,fn in [('Цена продавца',seller_offer),('Подтвердить отправку',confirmed_sent),('Оценка по аналогам',market),('Мои мастера',repair_quote),('KPI',kpi)]: ttk.Button(dealbar,text=label,command=guarded(fn)).pack(side='left',padx=2)
     moneybar=ttk.Frame(frame); moneybar.pack(fill='x',pady=3)
-    for label,fn in [('Резерв капитала',reserve),('Снять резерв',lambda:capital.release(selected())),('Капитал',finances),('Восстановить в новый файл',restore_copy)]: ttk.Button(moneybar,text=label,command=guarded(fn)).pack(side='left',padx=2)
-    tree.bind('<<TreeviewSelect>>',show); root.protocol('WM_DELETE_WINDOW',close); refresh(); root.after(350,pump); root.mainloop()
-if __name__=='__main__': main()
+    for label,fn in [('Резерв капитала',reserve),('Снять резерв',lambda:capital.release(selected())),('Капитал',finances),('Восстановить в новый файл',restore_copy),('Измерения',measurements)]: ttk.Button(moneybar,text=label,command=guarded(fn)).pack(side='left',padx=2)
+    tree.bind('<<TreeviewSelect>>',show); root.protocol('WM_DELETE_WINDOW',close); refresh(); root.after(350,pump)
+    root.after(0,heartbeat)
+    if recovered:
+        root.after(0,lambda:messagebox.showwarning('Безопасное восстановление','Предыдущий сеанс завершился аварийно. База проверена, очередь остановлена. Проверьте журнал и незавершённые действия перед ручным запуском.',parent=root))
+    root.mainloop()
+    return clean_exit
+if __name__=='__main__':
+    from run import main as entrypoint
+    entrypoint()

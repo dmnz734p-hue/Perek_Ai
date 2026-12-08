@@ -3,6 +3,7 @@ import json, re
 from .core import economics, money, now
 from .finance import available
 from .deals import seller_price_mentions
+from .cards import build_deal_card, render_deal_card
 
 SCHEMA='''
 CREATE TABLE IF NOT EXISTS runtime_settings(id INTEGER PRIMARY KEY CHECK(id=1), paused INTEGER NOT NULL DEFAULT 0, budget INTEGER NOT NULL DEFAULT 2000000, pending_budget INTEGER);
@@ -22,7 +23,8 @@ class Runtime:
         if not isinstance(rows,list) or len(rows)>10000: raise ValueError('Ожидается список до 10 000 карточек')
         allowed={'source','external_id','title','price','url','region','seller_type','vin'}
         if any(not isinstance(r,dict) or set(r)-allowed or not {'source','external_id','title','price'}<=set(r) for r in rows): raise ValueError('Неверные поля импорта')
-        return [self.store.ingest(**r) for r in rows]
+        with self.store.db() as c:
+            return [self.store._ingest(c,**r) for r in rows]
     def _card(self,c,i):
         r=c.execute('SELECT * FROM listings WHERE id=?',(i,)).fetchone()
         if not r: return 'Карточка не найдена.'
@@ -58,6 +60,9 @@ class Runtime:
                 rs=c.execute("SELECT t.kind,t.listing_id,l.title FROM tasks t JOIN listings l ON l.id=t.listing_id WHERE t.status='pending' AND l.paused=0 ORDER BY t.priority,t.id LIMIT 15").fetchall(); out='\n'.join(f"#{r['listing_id']} {r['title']} — {r['kind']}" for r in rs) or 'Очередь пуста.'
             elif text in ('подешевели','покажи автомобили, которые подешевели'):
                 rs=c.execute('SELECT l.id,l.title,l.price,MAX(h.price) AS peak FROM listings l JOIN price_history h ON h.listing_id=l.id GROUP BY l.id HAVING l.price<MAX(h.price) ORDER BY peak-l.price DESC LIMIT 15').fetchall(); out='\n'.join(f"#{r['id']} {r['title']}: {r['peak']:,} → {r['price']:,} ₽" for r in rs) or 'Снижений в локальной базе нет.'
+            elif re.fullmatch(r'(?:покажи )?(?:сделка|сделку) #?\d+',text):
+                try: out=render_deal_card(build_deal_card(c,int(text.split()[-1].lstrip('#'))))
+                except ValueError as exc: out=str(exc)
             elif re.fullmatch(r'карточка \d+',text): out=self._card(c,int(text.split()[1]))
             elif re.fullmatch(r'(?:покажи )?(?:переписка|переписку|история|историю) (?:карточки? )?#?\d+',text):
                 i=int(text.split()[-1].lstrip('#'))
@@ -104,7 +109,7 @@ class Runtime:
                     if s['pending_budget']!=n: out='Нет соответствующего запроса на изменение бюджета.'
                     else: c.execute('UPDATE runtime_settings SET budget=?,pending_budget=NULL WHERE id=1',(n,)); out=f'Бюджет изменён: {n:,} ₽. Старые черновики требуют повторной проверки.'
                 else: c.execute('UPDATE runtime_settings SET pending_budget=? WHERE id=1',(n,)); out=f'Подтвердите командой: подтвердить бюджет {n}'
-            else: out='Команды: статус, переговоры, очередь, подешевели, карточка ID, переписка ID, история ID, перехвати ID, предложи СУММА по карточке ID, стоп, запуск, бюджет СУММА, подтвердить бюджет СУММА. Суммы в целых рублях. Поддерживаются перечисленные команды и их простые варианты; произвольный язык не реализован.'
+            else: out='Команды: статус, переговоры, очередь, подешевели, карточка ID, сделка ID, переписка ID, история ID, перехвати ID, предложи СУММА по карточке ID, стоп, запуск, бюджет СУММА, подтвердить бюджет СУММА. Суммы в целых рублях. Поддерживаются перечисленные команды и их простые варианты; произвольный язык не реализован.'
             if event_key: c.execute('INSERT INTO director_commands VALUES(?,?,?)',(event_key,out,now()))
             self.store._audit(c,'director_command',None); return out
     def run_once(self):

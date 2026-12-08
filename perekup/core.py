@@ -41,37 +41,40 @@ class Store:
         if kind not in PRIORITY: raise ValueError('Неизвестная задача')
         c.execute('INSERT OR IGNORE INTO tasks(listing_id,kind,priority,event_key,at) VALUES(?,?,?,?,?)',(i,kind,PRIORITY[kind],key,now()))
     def ingest(self,source,external_id,title,price,url='',region='',seller_type='неизвестно',vin=''):
+        with self.db() as c:
+            return self._ingest(c,source,external_id,title,price,url,region,seller_type,vin)
+    def _ingest(self,c,source,external_id,title,price,url='',region='',seller_type='неизвестно',vin=''):
         money(price)
+        if any(not isinstance(s,str) for s in (source,external_id,title,url,region,seller_type,vin)): raise ValueError('Поля карточки должны быть строками')
         if price==0 or not all(isinstance(s,str) and s.strip() for s in (source,external_id,title)): raise ValueError('Укажите источник, ID, название и цену')
         vin=vin.strip().upper() or None
         if vin and not re.fullmatch('[A-HJ-NPR-Z0-9]{17}',vin): raise ValueError('VIN должен содержать 17 допустимых символов')
-        with self.db() as c:
-            old=c.execute('SELECT * FROM listings WHERE source=? AND external_id=?',(source,external_id)).fetchone()
-            if old:
-                i=old['id']; current=c.execute('SELECT vin FROM vehicles WHERE id=?',(old['vehicle_id'],)).fetchone()[0]
-                if vin and current and current!=vin: raise ValueError('VIN изменился: нужна ручная проверка')
-                if vin and not current:
-                    same=c.execute('SELECT id FROM vehicles WHERE vin=?',(vin,)).fetchone()
-                    if same:
-                        if c.execute("SELECT 1 FROM messages m JOIN listings l ON l.id=m.listing_id WHERE l.vehicle_id IN (?,?) AND m.role IN ('owner','assistant') LIMIT 1",(same[0],old['vehicle_id'])).fetchone():
-                            raise ValueError('Объединение VIN с существующим диалогом требует ручной проверки')
-                        if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='capital_reservations'").fetchone():
-                            if c.execute('SELECT 1 FROM capital_reservations WHERE vehicle_id IN (?,?)',(same[0],old['vehicle_id'])).fetchone():
-                                raise ValueError('Объединение VIN с резервом капитала требует ручной проверки')
-                        c.execute('INSERT OR IGNORE INTO contact_stops SELECT ?,at FROM contact_stops WHERE vehicle_id=?',(same[0],old['vehicle_id']))
-                        c.execute('UPDATE listings SET vehicle_id=? WHERE id=?',(same[0],i))
-                        c.execute('UPDATE listings SET paused=1 WHERE vehicle_id=? AND EXISTS(SELECT 1 FROM contact_stops WHERE vehicle_id=?)',(same[0],same[0]))
-                    else: c.execute('UPDATE vehicles SET vin=? WHERE id=?',(vin,old['vehicle_id']))
-                c.execute('UPDATE listings SET title=?,price=?,url=?,region=?,seller_type=?,updated=? WHERE id=?',(title,price,url,region,seller_type,now(),i))
-                if price!=old['price']:
-                    p=c.execute('INSERT INTO price_history(listing_id,price,at) VALUES(?,?,?)',(i,price,now())).lastrowid
-                    if price<old['price']: self._task(c,i,'price_drop',f'price:{p}')
-                    self._audit(c,'price_changed',i)
-                return i
-            same=c.execute('SELECT id FROM vehicles WHERE vin=?',(vin,)).fetchone() if vin else None
-            v=same[0] if same else c.execute('INSERT INTO vehicles(vin) VALUES(?)',(vin,)).lastrowid
-            i=c.execute('INSERT INTO listings(vehicle_id,source,external_id,title,price,url,region,seller_type,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?)',(v,source,external_id,title,price,url,region,seller_type,now(),now())).lastrowid
-            c.execute('UPDATE listings SET paused=1 WHERE id=? AND EXISTS(SELECT 1 FROM contact_stops WHERE vehicle_id=?)',(i,v)); c.execute('INSERT INTO price_history(listing_id,price,at) VALUES(?,?,?)',(i,price,now())); self._task(c,i,'new',f'new:{i}'); self._audit(c,'ingest',i); return i
+        old=c.execute('SELECT * FROM listings WHERE source=? AND external_id=?',(source,external_id)).fetchone()
+        if old:
+            i=old['id']; current=c.execute('SELECT vin FROM vehicles WHERE id=?',(old['vehicle_id'],)).fetchone()[0]
+            if vin and current and current!=vin: raise ValueError('VIN изменился: нужна ручная проверка')
+            if vin and not current:
+                same=c.execute('SELECT id FROM vehicles WHERE vin=?',(vin,)).fetchone()
+                if same:
+                    if c.execute("SELECT 1 FROM messages m JOIN listings l ON l.id=m.listing_id WHERE l.vehicle_id IN (?,?) AND m.role IN ('owner','assistant') LIMIT 1",(same[0],old['vehicle_id'])).fetchone():
+                        raise ValueError('Объединение VIN с существующим диалогом требует ручной проверки')
+                    if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='capital_reservations'").fetchone():
+                        if c.execute('SELECT 1 FROM capital_reservations WHERE vehicle_id IN (?,?)',(same[0],old['vehicle_id'])).fetchone():
+                            raise ValueError('Объединение VIN с резервом капитала требует ручной проверки')
+                    c.execute('INSERT OR IGNORE INTO contact_stops SELECT ?,at FROM contact_stops WHERE vehicle_id=?',(same[0],old['vehicle_id']))
+                    c.execute('UPDATE listings SET vehicle_id=? WHERE id=?',(same[0],i))
+                    c.execute('UPDATE listings SET paused=1 WHERE vehicle_id=? AND EXISTS(SELECT 1 FROM contact_stops WHERE vehicle_id=?)',(same[0],same[0]))
+                else: c.execute('UPDATE vehicles SET vin=? WHERE id=?',(vin,old['vehicle_id']))
+            c.execute('UPDATE listings SET title=?,price=?,url=?,region=?,seller_type=?,updated=? WHERE id=?',(title,price,url,region,seller_type,now(),i))
+            if price!=old['price']:
+                p=c.execute('INSERT INTO price_history(listing_id,price,at) VALUES(?,?,?)',(i,price,now())).lastrowid
+                if price<old['price']: self._task(c,i,'price_drop',f'price:{p}')
+                self._audit(c,'price_changed',i)
+            return i
+        same=c.execute('SELECT id FROM vehicles WHERE vin=?',(vin,)).fetchone() if vin else None
+        v=same[0] if same else c.execute('INSERT INTO vehicles(vin) VALUES(?)',(vin,)).lastrowid
+        i=c.execute('INSERT INTO listings(vehicle_id,source,external_id,title,price,url,region,seller_type,created,updated) VALUES(?,?,?,?,?,?,?,?,?,?)',(v,source,external_id,title,price,url,region,seller_type,now(),now())).lastrowid
+        c.execute('UPDATE listings SET paused=1 WHERE id=? AND EXISTS(SELECT 1 FROM contact_stops WHERE vehicle_id=?)',(i,v)); c.execute('INSERT INTO price_history(listing_id,price,at) VALUES(?,?,?)',(i,price,now())); self._task(c,i,'new',f'new:{i}'); self._audit(c,'ingest',i); return i
     def get(self,i):
         with self.db() as c:
             r=c.execute('SELECT * FROM listings WHERE id=?',(i,)).fetchone()
