@@ -1,0 +1,13 @@
+{
+  "kind": "real-local-cpu-fallback-smoke",
+  "backend": "official Ollama bundled llama.cpp runner",
+  "model": "qwen3.5:0.8b",
+  "model_sha256": "889ea3b9143cdc32146c7d530ce5f3d452ec18069086f6f4167ce9ae72a9691f",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "source": "synthetic fixture, not a seller",
+  "main_9b_tested": false,
+  "application_ollama_api_tested": false,
+  "startup_seconds": 15.329,
+  "passed": false,
+  "error": "timed out"
+}

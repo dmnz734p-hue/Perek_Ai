@@ -1,0 +1,28 @@
+{
+  "kind": "real-application-local-cpu-fallback-smoke",
+  "model": "qwen3.5:0.8b",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "source": "synthetic fixture, not a seller",
+  "main_9b_tested": false,
+  "ollama_api_tested": false,
+  "backend": "official bundled llama.cpp",
+  "runtime_start_seconds": 7.251,
+  "runtime_version": "0.40.21",
+  "bundle_files": 57,
+  "status": {
+    "model": "qwen3.5:0.8b",
+    "installed": true,
+    "runtime_version": "bundled llama.cpp",
+    "digest": null,
+    "endpoint": "http://127.0.0.1:11435",
+    "cloud_disabled_verified": false
+  },
+  "inference_seconds": 12.644,
+  "draft": "Кто владеет автомобилем Kia Rio 2015 в Волгограде, стоимость которого составляет 850 000 рублей, и что именно находится на покраске?",
+  "inference_completed": true,
+  "quality_accepted": false,
+  "rejection_reasons": [
+    "unprompted price echo",
+    "repeated known paint information"
+  ]
+}

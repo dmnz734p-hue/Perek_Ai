@@ -1,0 +1,18 @@
+{
+  "kind": "real-application-local-cpu-fallback-guarded-smoke",
+  "model": "qwen3.5:0.8b",
+  "backend": "llama_cpp",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "fixture": "synthetic Rio ownership/documents question",
+  "main_9b_tested": false,
+  "startup_seconds": 6.875,
+  "draft": "Мотор и коробка исправны. Две двери под покраску.",
+  "inference_seconds": 5.018,
+  "transport_schema_and_guard_passed": true,
+  "inference_completed": true,
+  "quality_accepted": false,
+  "rejection_reasons": [
+    "echo of known facts; not a question"
+  ],
+  "subsequent_code_guard": "this exact output is now rejected by question-only validation"
+}

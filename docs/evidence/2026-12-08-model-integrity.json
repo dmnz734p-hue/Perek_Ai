@@ -1,0 +1,14 @@
+{
+  "kind": "actual-pinned-model-integrity-check",
+  "python": "3.12.14",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "sqlite": "3.53.1",
+  "fallback_model": "qwen3.5:0.8b",
+  "fallback_digest": "de63045f29755d4721c09d54c9b45c2dadb644f4fd7d604d4cac90d96049971c",
+  "fallback_files": 57,
+  "candidate_model": "qwen3.5:4b",
+  "candidate_manifest_digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+  "quality_accepted": false,
+  "windows_executed": false,
+  "product_accepted": false
+}

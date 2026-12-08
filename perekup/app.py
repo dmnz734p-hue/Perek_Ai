@@ -1,4 +1,4 @@
-import os, threading, json, queue, time, tkinter as tk
+import os, sys, threading, json, queue, time, tkinter as tk
 from tkinter import ttk, messagebox, simpledialog, filedialog
 from tkinter import font as tkfont
 from pathlib import Path
@@ -10,12 +10,15 @@ from perekup.deals import Desk, estimate_market
 from perekup.finance import CapitalBook
 from perekup.cards import build_deal_card, render_deal_card
 from perekup.soak import Monitor
+from perekup.model_bundle import BundledRuntime
 
 def main(*,data_dir=None,recovered=False):
     data_dir=Path(data_dir) if data_dir is not None else Path(os.getenv('LOCALAPPDATA') or Path.home()/'.local/share')/'PerekupAI'
     db=Store(data_dir/'data.sqlite')
     runtime=Runtime(db); desk=Desk(runtime); capital=CapitalBook(runtime); events=queue.Queue(); closing=threading.Event(); worker_stop=threading.Event(); vk_stop=threading.Event(); vk_thread=None; worker_thread=None; ai_thread=None; clean_exit=False
     monitor=Monitor(db)
+    bundle_dir=(Path(sys.executable).resolve().parent if getattr(sys,'frozen',False) else Path(__file__).resolve().parents[1])/'model-bundle'
+    owned_model=None
     root=tk.Tk(); root.title('PEREKUP AI PRO | Локальное ядро 0.3'); root.geometry('1050x720'); root.minsize(950,650)
     family='Segoe UI' if os.name=='nt' else 'DejaVu Sans'
     for name in ('TkDefaultFont','TkTextFont','TkMenuFont','TkHeadingFont','TkCaptionFont'):
@@ -79,9 +82,24 @@ def main(*,data_dir=None,recovered=False):
         nonlocal ai_thread
         i=selected(); r=db.get(i)
         if r['paused']: raise ValueError('Переговоры остановлены')
-        model=ask('Локальная модель (уже установлена, облако отключено)','qwen3.5:9b'); history=db.messages(i); status.set('Локальная модель формирует черновик…'); ai_button.config(state='disabled')
+        use_bundle=bundle_dir.is_dir()
+        if use_bundle:
+            if not messagebox.askyesno('Экспериментальный локальный комплект','В этой инженерной версии комплект содержит тестовую модель 0.8B. Её качество переговоров не принято. Запустить проверку вопросного черновика с обязательной проверкой владельцем?',parent=root): return
+            model='qwen3.5:0.8b'
+        else:
+            model=ask('Локальная модель (уже установлена, облако отключено)','qwen3.5:9b')
+        history=db.messages(i); status.set('Локальная модель формирует черновик…'); ai_button.config(state='disabled')
         def work():
-            try: result=draft_local(r,history,model); error=None
+            nonlocal owned_model
+            try:
+                if use_bundle:
+                    if owned_model is None:
+                        candidate=BundledRuntime(bundle_dir,data_dir/'model-runtime')
+                        candidate.start(timeout=30)
+                        owned_model=candidate
+                    result=draft_local(r,history,owned_model.model,backend=owned_model.backend,api_key=owned_model.api_key)
+                else: result=draft_local(r,history,model)
+                error=None
             except Exception as exc: result=None; error=str(exc)
             def done():
                 ai_button.config(state='normal')
@@ -189,6 +207,7 @@ def main(*,data_dir=None,recovered=False):
                 root.after(100,drained); return
             if not active:
                 try:
+                    if owned_model is not None: owned_model.stop()
                     runtime.command('стоп')
                     measured=monitor.close(clean=True)
                     clean_exit=measured['clean_shutdown'] is True and measured['sampling_healthy']

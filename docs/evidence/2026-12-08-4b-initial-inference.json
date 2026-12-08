@@ -1,0 +1,25 @@
+{
+  "kind": "real-4b-initial-text-only-smoke",
+  "backend": "official bundled llama.cpp",
+  "model": "qwen3.5:4b",
+  "gguf_sha256": "a9d0a3e1d8c91732a3812becd31f8d4a8ff57414903f226306069f0437e2ac50",
+  "manifest_sha256": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+  "vision_tested": false,
+  "main_9b_tested": false,
+  "source": "synthetic fixture, no seller contact",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "startup_seconds": 8.361,
+  "inference_seconds": 14.997,
+  "finish_reason": "stop",
+  "draft": "Какие юридические документы подтверждают право собственности на этот автомобиль?",
+  "usage": {
+    "completion_tokens": 19,
+    "prompt_tokens": 79,
+    "total_tokens": 98,
+    "prompt_tokens_details": {
+      "cached_tokens": 0
+    }
+  },
+  "inference_completed": true,
+  "quality_accepted": false
+}

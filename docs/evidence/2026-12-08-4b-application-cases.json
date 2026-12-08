@@ -1,0 +1,30 @@
+{
+  "kind": "real-application-4b-text-candidate-cases",
+  "model": "qwen3.5:4b",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "vision_tested": false,
+  "windows_tested": false,
+  "main_9b_tested": false,
+  "corpus_acceptance": false,
+  "fixtures_are_synthetic": true,
+  "cases": [
+    {
+      "name": "unknown_owner_documents",
+      "seller_original": "Мотор и коробка исправны. Две двери под покраску.",
+      "draft": "Есть ли в наличии оригинальные запчасти для ремонта дверей?",
+      "transport_schema_question_guard_passed": true,
+      "inference_seconds": 11.346,
+      "review": "Relevant to stated repair, but did not prioritize the missing ownership/documents topic; no commercial-quality acceptance."
+    },
+    {
+      "name": "conditional_seller_price",
+      "seller_original": "За 740000 рублей при осмотре. Продаю без кредита и обмена.",
+      "draft": "Есть ли у вас возможность провести проверку двигателя на месте?",
+      "transport_schema_question_guard_passed": true,
+      "inference_seconds": 9.341,
+      "review": "Valid inspection question, but did not clarify conditions of the quoted price; no commercial-quality acceptance."
+    }
+  ],
+  "startup_seconds": 11.896,
+  "candidate_manifest_digest": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04"
+}
