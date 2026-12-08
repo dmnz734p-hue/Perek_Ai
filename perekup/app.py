@@ -19,7 +19,9 @@ def main(*,data_dir=None,recovered=False):
     monitor=Monitor(db)
     bundle_dir=(Path(sys.executable).resolve().parent if getattr(sys,'frozen',False) else Path(__file__).resolve().parents[1])/'model-bundle'
     owned_model=None
-    root=tk.Tk(); root.title('PEREKUP AI PRO | Локальное ядро 0.3'); root.geometry('1050x720'); root.minsize(950,650)
+    root=tk.Tk(); root.title('PEREKUP AI PRO | Локальное ядро 0.3')
+    width=min(1050,root.winfo_screenwidth()-64); height=min(720,root.winfo_screenheight()-128)
+    root.geometry(f'{width}x{height}+16+16'); root.minsize(min(950,width),min(650,height))
     family='Segoe UI' if os.name=='nt' else 'DejaVu Sans'
     for name in ('TkDefaultFont','TkTextFont','TkMenuFont','TkHeadingFont','TkCaptionFont'):
         tkfont.nametofont(name,root=root).configure(family=family,size=10)
@@ -32,7 +34,7 @@ def main(*,data_dir=None,recovered=False):
     for key,label,w in zip(cols,['Автомобиль','Источник','Цена, ₽','Регион','Статус'],[280,120,110,180,120]): tree.heading(key,text=label); tree.column(key,width=w)
     tree.pack(fill='x',pady=8)
     detail_frame=ttk.Frame(frame); detail_frame.pack(fill='both',expand=True)
-    details=tk.Text(detail_frame,height=8,wrap='word',font=(family,11)); details.pack(side='left',fill='both',expand=True)
+    details=tk.Text(detail_frame,height=6,wrap='word',font=(family,11)); details.pack(side='left',fill='both',expand=True)
     detail_scroll=ttk.Scrollbar(detail_frame,orient='vertical',command=details.yview); detail_scroll.pack(side='right',fill='y')
     details.configure(state='disabled',yscrollcommand=detail_scroll.set)
     status=tk.StringVar(value='Готово'); ttk.Label(frame,textvariable=status).pack(anchor='w',pady=5)

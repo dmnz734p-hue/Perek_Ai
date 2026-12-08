@@ -171,8 +171,9 @@ def gui_check(*, timeout_seconds=25):
             body = texts[0].get('1.0', 'end-1c')
             require('СИНТЕТИЧЕСКИЙ Solaris GUI' in body and '740 000' in body,
                     'director_report_missing_deal_evidence')
-            geometry['director_widgets_checked'] = bounds(dialog)
             geometry['director_client'] = [dialog.winfo_width(), dialog.winfo_height()]
+            geometry['director_origin'] = [dialog.winfo_rootx(),dialog.winfo_rooty()]
+            geometry['director_widgets_checked'] = bounds(dialog)
             require(dialog.winfo_width() <= 850 and dialog.winfo_height() <= 600, 'director_report_unbounded')
             checks.append('real director command opened bounded scrollable deal report')
             button(dialog, 'Закрыть').invoke()
@@ -196,10 +197,11 @@ def gui_check(*, timeout_seconds=25):
         def first_stage():
             root = root_holder[0]
             root.update_idletasks()
-            geometry['main_widgets_checked'] = bounds(root)
             geometry['main_client'] = [root.winfo_width(), root.winfo_height()]
+            geometry['main_origin'] = [root.winfo_rootx(),root.winfo_rooty()]
             geometry['screen'] = [root.winfo_screenwidth(), root.winfo_screenheight()]
             geometry['tcl'] = root.tk.eval('info patchlevel')
+            geometry['main_widgets_checked'] = bounds(root)
             checks.append('actual mapped Tk window and controls fit measured bounds')
             trees = [widget for widget in descendants(root) if isinstance(widget, ttk.Treeview)]
             require(len(trees) == 1 and trees[0].exists(str(listing)), 'synthetic_tree_row_missing')

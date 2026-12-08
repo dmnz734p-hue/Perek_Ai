@@ -1,0 +1,30 @@
+{
+  "kind": "isolated-actual-gui-smoke",
+  "passed": false,
+  "product_acceptance": false,
+  "at": "2026-12-08T15:40:18.433337+00:00",
+  "platform": "Windows-2022Server-10.0.20348-SP0",
+  "python": "3.12.8",
+  "frozen": true,
+  "sqlite": "3.45.3",
+  "elapsed_seconds": 1.094000000000051,
+  "synthetic_data_only": true,
+  "checks": [],
+  "failures": [
+    "window_outside_screen",
+    "gui_driver_did_not_complete"
+  ],
+  "geometry": {},
+  "not_tested": [
+    "visual design acceptance",
+    "Windows 10/11 and DPI matrix",
+    "real owner database",
+    "real marketplace integrations",
+    "VK",
+    "models and negotiation quality",
+    "voice and vision",
+    "installation and upgrade",
+    "168-hour stability"
+  ],
+  "outer_subprocess_timeout_required": true
+}
