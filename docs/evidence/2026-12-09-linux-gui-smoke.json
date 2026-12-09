@@ -1,0 +1,508 @@
+{
+  "kind": "isolated-actual-gui-smoke",
+  "passed": true,
+  "product_acceptance": false,
+  "at": "2026-12-09T03:06:35.354220+00:00",
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "python": "3.13.5",
+  "frozen": false,
+  "sqlite": "3.46.1",
+  "elapsed_seconds": 1.5900767330022063,
+  "synthetic_data_only": true,
+  "checks": [
+    "actual mapped Tk window and controls fit measured bounds",
+    "selected tree row rendered seller price and capital ceiling",
+    "real director command opened bounded scrollable deal report",
+    "real local worker produced a persisted draft",
+    "real WM_DELETE_WINDOW drained workers and wrote clean session marker",
+    "reopened synthetic data and brief measurement persisted intact"
+  ],
+  "failures": [],
+  "geometry": {
+    "main_client": [
+      1180,
+      812
+    ],
+    "main_origin": [
+      92,
+      120
+    ],
+    "screen": [
+      1364,
+      1024
+    ],
+    "tcl": "8.6.16",
+    "controls": [
+      {
+        "class": "TLabel",
+        "text": "PEREKUP AI PRO",
+        "mapped": true,
+        "actual": [
+          18,
+          18,
+          255,
+          34
+        ],
+        "requested": [
+          255,
+          34
+        ],
+        "parent": ".!frame"
+      },
+      {
+        "class": "TLabel",
+        "text": "Локальный режим · ручной импорт · черновики · автоматическая отправка отключена",
+        "mapped": true,
+        "actual": [
+          18,
+          52,
+          614,
+          19
+        ],
+        "requested": [
+          614,
+          19
+        ],
+        "parent": ".!frame"
+      },
+      {
+        "class": "TButton",
+        "text": "Добавить / обновить",
+        "mapped": true,
+        "actual": [
+          2,
+          0,
+          156,
+          28
+        ],
+        "requested": [
+          156,
+          28
+        ],
+        "parent": ".!frame.!frame"
+      },
+      {
+        "class": "TButton",
+        "text": "Экономика",
+        "mapped": true,
+        "actual": [
+          162,
+          0,
+          88,
+          28
+        ],
+        "requested": [
+          88,
+          28
+        ],
+        "parent": ".!frame.!frame"
+      },
+      {
+        "class": "TButton",
+        "text": "Ответ продавца",
+        "mapped": true,
+        "actual": [
+          254,
+          0,
+          124,
+          28
+        ],
+        "requested": [
+          124,
+          28
+        ],
+        "parent": ".!frame.!frame"
+      },
+      {
+        "class": "TButton",
+        "text": "Моё сообщение",
+        "mapped": true,
+        "actual": [
+          382,
+          0,
+          121,
+          28
+        ],
+        "requested": [
+          121,
+          28
+        ],
+        "parent": ".!frame.!frame"
+      },
+      {
+        "class": "TButton",
+        "text": "Черновик",
+        "mapped": true,
+        "actual": [
+          507,
+          0,
+          83,
+          28
+        ],
+        "requested": [
+          83,
+          28
+        ],
+        "parent": ".!frame.!frame"
+      },
+      {
+        "class": "TLabel",
+        "text": "Следующая задача: reply / карточка 1",
+        "mapped": true,
+        "actual": [
+          0,
+          5,
+          266,
+          19
+        ],
+        "requested": [
+          266,
+          19
+        ],
+        "parent": ".!frame.!frame2"
+      },
+      {
+        "class": "TButton",
+        "text": "Черновик Qwen",
+        "mapped": true,
+        "actual": [
+          2,
+          0,
+          119,
+          28
+        ],
+        "requested": [
+          119,
+          28
+        ],
+        "parent": ".!frame.!frame2.!frame"
+      },
+      {
+        "class": "TButton",
+        "text": "Пауза / продолжить",
+        "mapped": true,
+        "actual": [
+          125,
+          0,
+          152,
+          28
+        ],
+        "requested": [
+          152,
+          28
+        ],
+        "parent": ".!frame.!frame2.!frame"
+      },
+      {
+        "class": "TButton",
+        "text": "Закрыть задачу",
+        "mapped": true,
+        "actual": [
+          281,
+          0,
+          123,
+          28
+        ],
+        "requested": [
+          123,
+          28
+        ],
+        "parent": ".!frame.!frame2.!frame"
+      },
+      {
+        "class": "TButton",
+        "text": "Резервная копия",
+        "mapped": true,
+        "actual": [
+          408,
+          0,
+          129,
+          28
+        ],
+        "requested": [
+          129,
+          28
+        ],
+        "parent": ".!frame.!frame2.!frame"
+      },
+      {
+        "class": "TButton",
+        "text": "Импорт JSON",
+        "mapped": true,
+        "actual": [
+          2,
+          0,
+          100,
+          28
+        ],
+        "requested": [
+          100,
+          28
+        ],
+        "parent": ".!frame.!frame2.!frame2"
+      },
+      {
+        "class": "TButton",
+        "text": "Директор",
+        "mapped": true,
+        "actual": [
+          106,
+          0,
+          83,
+          28
+        ],
+        "requested": [
+          83,
+          28
+        ],
+        "parent": ".!frame.!frame2.!frame2"
+      },
+      {
+        "class": "TButton",
+        "text": "Запустить очередь",
+        "mapped": true,
+        "actual": [
+          193,
+          0,
+          146,
+          28
+        ],
+        "requested": [
+          146,
+          28
+        ],
+        "parent": ".!frame.!frame2.!frame2"
+      },
+      {
+        "class": "TButton",
+        "text": "Стоп",
+        "mapped": true,
+        "actual": [
+          343,
+          0,
+          83,
+          28
+        ],
+        "requested": [
+          83,
+          28
+        ],
+        "parent": ".!frame.!frame2.!frame2"
+      },
+      {
+        "class": "TButton",
+        "text": "Подключить ВК",
+        "mapped": true,
+        "actual": [
+          430,
+          0,
+          121,
+          28
+        ],
+        "requested": [
+          121,
+          28
+        ],
+        "parent": ".!frame.!frame2.!frame2"
+      },
+      {
+        "class": "TButton",
+        "text": "Отключить ВК",
+        "mapped": true,
+        "actual": [
+          555,
+          0,
+          112,
+          28
+        ],
+        "requested": [
+          112,
+          28
+        ],
+        "parent": ".!frame.!frame2.!frame2"
+      },
+      {
+        "class": "TButton",
+        "text": "Цена продавца",
+        "mapped": true,
+        "actual": [
+          2,
+          0,
+          117,
+          28
+        ],
+        "requested": [
+          117,
+          28
+        ],
+        "parent": ".!frame.!frame2.!frame3"
+      },
+      {
+        "class": "TButton",
+        "text": "Подтвердить отправку",
+        "mapped": true,
+        "actual": [
+          123,
+          0,
+          173,
+          28
+        ],
+        "requested": [
+          173,
+          28
+        ],
+        "parent": ".!frame.!frame2.!frame3"
+      },
+      {
+        "class": "TButton",
+        "text": "Оценка по аналогам",
+        "mapped": true,
+        "actual": [
+          300,
+          0,
+          155,
+          28
+        ],
+        "requested": [
+          155,
+          28
+        ],
+        "parent": ".!frame.!frame2.!frame3"
+      },
+      {
+        "class": "TButton",
+        "text": "Мои мастера",
+        "mapped": true,
+        "actual": [
+          459,
+          0,
+          101,
+          28
+        ],
+        "requested": [
+          101,
+          28
+        ],
+        "parent": ".!frame.!frame2.!frame3"
+      },
+      {
+        "class": "TButton",
+        "text": "KPI",
+        "mapped": true,
+        "actual": [
+          564,
+          0,
+          83,
+          28
+        ],
+        "requested": [
+          83,
+          28
+        ],
+        "parent": ".!frame.!frame2.!frame3"
+      },
+      {
+        "class": "TButton",
+        "text": "Резерв капитала",
+        "mapped": true,
+        "actual": [
+          2,
+          0,
+          129,
+          28
+        ],
+        "requested": [
+          129,
+          28
+        ],
+        "parent": ".!frame.!frame2.!frame4"
+      },
+      {
+        "class": "TButton",
+        "text": "Снять резерв",
+        "mapped": true,
+        "actual": [
+          135,
+          0,
+          104,
+          28
+        ],
+        "requested": [
+          104,
+          28
+        ],
+        "parent": ".!frame.!frame2.!frame4"
+      },
+      {
+        "class": "TButton",
+        "text": "Капитал",
+        "mapped": true,
+        "actual": [
+          243,
+          0,
+          83,
+          28
+        ],
+        "requested": [
+          83,
+          28
+        ],
+        "parent": ".!frame.!frame2.!frame4"
+      },
+      {
+        "class": "TButton",
+        "text": "Восстановить в новый файл",
+        "mapped": true,
+        "actual": [
+          330,
+          0,
+          210,
+          28
+        ],
+        "requested": [
+          210,
+          28
+        ],
+        "parent": ".!frame.!frame2.!frame4"
+      },
+      {
+        "class": "TButton",
+        "text": "Измерения",
+        "mapped": true,
+        "actual": [
+          544,
+          0,
+          88,
+          28
+        ],
+        "requested": [
+          88,
+          28
+        ],
+        "parent": ".!frame.!frame2.!frame4"
+      }
+    ],
+    "main_widgets_checked": 39,
+    "director_client": [
+      850,
+      600
+    ],
+    "director_origin": [
+      257,
+      212
+    ],
+    "director_widgets_checked": 4
+  },
+  "not_tested": [
+    "visual design acceptance",
+    "Windows 10/11 and DPI matrix",
+    "real owner database",
+    "real marketplace integrations",
+    "VK",
+    "models and negotiation quality",
+    "voice and vision",
+    "installation and upgrade",
+    "168-hour stability"
+  ],
+  "outer_subprocess_timeout_required": true
+}
