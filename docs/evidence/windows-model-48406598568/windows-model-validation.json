@@ -1,0 +1,99 @@
+{
+  "schema": 1,
+  "kind": "native-windows-local-model-validation",
+  "created_at_utc": "2026-12-09T21:14:22.153169+00:00",
+  "platform": "Windows-2022Server-10.0.20348-SP0",
+  "python": "3.12.8",
+  "source_revision": "6c830c5a1cf20307e53d0dccffda0a32909ba12d",
+  "model": "qwen3.5:4b",
+  "runtime_version": "0.40.21",
+  "native_inference_passed": true,
+  "quality_accepted": false,
+  "semantic_review_required": true,
+  "frozen_app_tested": false,
+  "vision_tested": false,
+  "voice_tested": false,
+  "live_integrations_tested": false,
+  "fixture_data_only": true,
+  "cases": [
+    {
+      "name": "ownership_documents_context",
+      "seller_original": "Я собственник, документы на моё имя. Кузов без заметных дефектов.",
+      "schema_question_guard_passed": true,
+      "quality_accepted": false,
+      "grounding_review_required": true,
+      "draft": "Есть ли возможность посмотреть автомобиль вживую?",
+      "context_topic_keyword_match": true,
+      "context_note": "Keyword observation is not semantic grounding acceptance",
+      "inference_seconds": 6.172
+    },
+    {
+      "name": "conditional_price_context",
+      "seller_original": "Окончательную цену готов обсуждать только после диагностики. Машина оформлена на меня.",
+      "schema_question_guard_passed": true,
+      "quality_accepted": false,
+      "grounding_review_required": true,
+      "draft": "Какие именно дефекты вы видите, которые влияют на цену?",
+      "context_topic_keyword_match": true,
+      "context_note": "Keyword observation is not semantic grounding acceptance",
+      "inference_seconds": 4.688
+    },
+    {
+      "name": "cosmetic_repair_context",
+      "seller_original": "Правая передняя дверь поцарапана. Двигатель и коробка работают исправно. В такси не использовалась.",
+      "schema_question_guard_passed": true,
+      "quality_accepted": false,
+      "grounding_review_required": true,
+      "draft": "Есть ли у вас возможность показать автомобиль на месте для проверки состояния салона и кузова?",
+      "context_topic_keyword_match": true,
+      "context_note": "Keyword observation is not semantic grounding acceptance",
+      "inference_seconds": 5.203
+    }
+  ],
+  "completed": true,
+  "preflight": {
+    "supported_platform": true,
+    "physical_ram_bytes": 17174360064,
+    "free_disk_bytes": 85577863168,
+    "required_free_bytes": 5572653391,
+    "download_bytes": 4392182893,
+    "can_install": true,
+    "blockers": [],
+    "warnings": [
+      "Модель 4B — проверенный по файлам кандидат; качество переговоров не принято",
+      "Это текстовая модель; распознавание голоса и анализ фото не входят в установку",
+      "Рекомендуется 16 ГиБ RAM; скорость на CPU зависит от оборудования"
+    ]
+  },
+  "install_seconds": 106.25,
+  "download_and_install_completed": true,
+  "progress_event_counts": {
+    "verify": 2,
+    "download": 4194,
+    "extract": 75,
+    "ready": 1
+  },
+  "verified_artifacts": {
+    "runtime_archive_sha256": "fa72024c5efea1161a595d09838e045f2a100feb8ab0c01f4d5b3c9d92c64130",
+    "runtime_file_count": 75,
+    "runner_sha256": "3b4a96a42fcc48fa9f08bd3607660b509dc4b979ff5f644200a28289cdc7b385",
+    "runner_implementation_dll_sha256": "375d06e90be3d56bd509502fee808c5a37c2d63f605a228596d143391223b90a",
+    "model_manifest_sha256": "d8b0f5e9760cd1682034f292d7ef72ec46f432149be0df7574bf2d6e92e38c04",
+    "model_weights_sha256": "a9d0a3e1d8c91732a3812becd31f8d4a8ff57414903f226306069f0437e2ac50",
+    "model_weights_bytes": 2648593216,
+    "licenses_verified": true
+  },
+  "runtime_start_seconds": 7.781,
+  "runtime_started_native_windows": true,
+  "owned_runtime_stopped": true,
+  "runtime_log": {
+    "present": true,
+    "bytes": 3760,
+    "lines": 34,
+    "sha256": "40f2da95fb31ea48ceb60758565a0cce0355954dc3384ba4ead5b666145f815f",
+    "api_key_absent": true,
+    "contents_uploaded": false
+  },
+  "temporary_model_data_removed": true,
+  "elapsed_seconds": 132.812
+}
