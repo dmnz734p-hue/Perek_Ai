@@ -52,12 +52,16 @@ def gui_check(*, timeout_seconds=25):
     interrupt a blocked Tcl/native call. No marketplace, VK, or model is invoked.
     """
     import json
+    import socket
     import threading
     import time
+    from email.message import EmailMessage
     from tkinter import ttk, simpledialog, messagebox
     from unittest.mock import patch
     from perekup.deals import Desk
     from perekup.soak import Monitor
+    from perekup.inbox import Inbox
+    from perekup.mailbox import DEFAULT_SENDERS
     from run import run_desktop
 
     if type(timeout_seconds) not in (int, float) or not 1 <= timeout_seconds <= 120:
@@ -87,13 +91,17 @@ def gui_check(*, timeout_seconds=25):
         require(len(found) == 1, 'button_missing_or_duplicate:' + label)
         return found[0]
 
+    def control_text(widget):
+        variable = str(widget.cget('textvariable'))
+        return str(widget.getvar(variable)) if variable else str(widget.cget('text'))
+
     def bounds(container):
         container.update_idletasks()
         require(container.winfo_width() > 1 and container.winfo_height() > 1, 'window_not_mapped')
         count = 0
         for widget in descendants(container):
             if isinstance(widget,(ttk.Button,ttk.Label)):
-                require(bool(widget.winfo_ismapped()),'control_not_visible:'+widget.winfo_class()+':'+str(widget.cget('text')))
+                require(bool(widget.winfo_ismapped()),'control_not_visible:'+widget.winfo_class()+':'+control_text(widget))
             if not widget.winfo_ismapped() or isinstance(widget, tkinter.Toplevel): continue
             parent = widget.master
             if not parent.winfo_ismapped(): continue
@@ -105,7 +113,7 @@ def gui_check(*, timeout_seconds=25):
                     'widget_outside_parent:' + widget.winfo_class())
             if isinstance(widget, (ttk.Button, ttk.Label)):
                 require(width >= widget.winfo_reqwidth() and height >= widget.winfo_reqheight(),
-                        'clipped_control:' + widget.winfo_class()+':'+str(widget.cget('text')))
+                        'clipped_control:' + widget.winfo_class()+':'+control_text(widget))
             count += 1
         require(container.winfo_rootx() >= 0 and container.winfo_rooty() >= 0
                 and container.winfo_rootx()+container.winfo_width() <= container.winfo_screenwidth()
@@ -125,6 +133,25 @@ def gui_check(*, timeout_seconds=25):
         desk.offer(listing, store.messages(listing)[0]['id'], 740000, 'Только синтетическая проверка')
         discovery = store.ingest('gui-check', 'synthetic-2', 'СИНТЕТИЧЕСКИЙ Rio QUEUE', 650000)
         before = store.get(listing)
+        # A local synthetic notification exercises the same persisted Inbox used
+        # by Sources. Repeating its stable UID must not create another candidate.
+        inbox = Inbox(runtime, DEFAULT_SENDERS)
+        notification = EmailMessage()
+        notification['From'] = 'notify@drom.ru'
+        notification['To'] = 'synthetic-owner@example.invalid'
+        notification['Subject'] = 'SYNTHETIC GUI notification only'
+        candidate_url = 'https://auto.drom.ru/volgograd/toyota/corolla/123456789.html'
+        notification.set_content('SYNTHETIC unverified reference\n' + candidate_url)
+        raw_notification = notification.as_bytes()
+        first_event = inbox.ingest(raw_notification, 'drom', 'gui-synthetic:uidvalidity-1:uid-7')
+        repeated_event = inbox.ingest(raw_notification, 'drom', 'gui-synthetic:uidvalidity-1:uid-7')
+        require(first_event['status'] == 'accepted' and repeated_event['duplicate'] is True
+                and len(first_event['candidate_ids']) == 1
+                and repeated_event['candidate_ids'] == first_event['candidate_ids'],
+                'synthetic_inbox_uid_not_idempotent')
+        with store.db() as connection:
+            source_counts = {table: connection.execute('SELECT COUNT(*) FROM ' + table).fetchone()[0]
+                             for table in ('listings', 'tasks', 'messages')}
 
         def close_via_protocol():
             if not root_holder: return
@@ -160,6 +187,59 @@ def gui_check(*, timeout_seconds=25):
             require(all(message['status'] != 'sent' for message in store.messages(discovery)), 'draft_marked_sent')
             close_via_protocol()
 
+        def verify_sources():
+            root = root_holder[0]
+            dialogs = [widget for widget in root.winfo_children() if isinstance(widget, tkinter.Toplevel)]
+            require(len(dialogs) == 1, 'sources_window_not_open')
+            dialog = dialogs[0]
+            dialog.update_idletasks()
+            frames = [widget for widget in dialog.winfo_children() if isinstance(widget, ttk.Frame)]
+            if not dialog.winfo_ismapped() or not frames or not all(widget.winfo_ismapped() for widget in frames):
+                root.after(100, protected(verify_sources))
+                return
+            geometry['sources_client'] = [dialog.winfo_width(), dialog.winfo_height()]
+            geometry['sources_origin'] = [dialog.winfo_rootx(), dialog.winfo_rooty()]
+            geometry['sources_controls'] = [
+                {'class': widget.winfo_class(), 'text': control_text(widget),
+                 'mapped': bool(widget.winfo_ismapped()),
+                 'actual': [widget.winfo_x(), widget.winfo_y(), widget.winfo_width(), widget.winfo_height()],
+                 'requested': [widget.winfo_reqwidth(), widget.winfo_reqheight()]}
+                for widget in descendants(dialog) if isinstance(widget, (ttk.Button, ttk.Label))]
+            geometry['sources_widgets_checked'] = bounds(dialog)
+            trees = [widget for widget in descendants(dialog) if isinstance(widget, ttk.Treeview)]
+            require(len(trees) == 1 and tuple(trees[0].cget('columns')) == ('source', 'id', 'state'),
+                    'sources_candidate_columns_missing_or_fake_price')
+            tree = trees[0]
+            rows = tree.get_children()
+            require(len(rows) == 1 and bool(tree.bbox(rows[0])), 'sources_candidate_not_single_visible_row')
+            values = tuple(tree.item(rows[0], 'values'))
+            require(values == ('drom', '123456789', 'Цена и источник не подтверждены'),
+                    'sources_candidate_not_marked_unverified')
+            candidates = inbox.candidates()
+            require(len(candidates) == 1 and candidates[0]['status'] == 'unverified'
+                    and candidates[0]['url'] == candidate_url and 'price' not in candidates[0],
+                    'sources_candidate_became_priced_listing')
+            with store.db() as connection:
+                require(all(connection.execute('SELECT COUNT(*) FROM ' + table).fetchone()[0] == count
+                            for table, count in source_counts.items()), 'sources_created_listing_task_or_message')
+                require(connection.execute('SELECT COUNT(*) FROM notification_events').fetchone()[0] == 1,
+                        'sources_duplicated_notification_event')
+            require(not (data_dir/'secrets').exists() or not any((data_dir/'secrets').rglob('*')),
+                    'sources_configured_credentials')
+            for entry in descendants(dialog):
+                if isinstance(entry, ttk.Entry) and entry.winfo_class() == 'TEntry':
+                    if str(entry.grid_info().get('row')) in ('1', '2'):
+                        require(entry.get() == '', 'sources_prefilled_credentials')
+            # Setup fields and connect buttons are observed, never submitted.
+            for label in ('Подключить почту', 'Отключить и забыть', 'Обновить список'):
+                require(bool(button(dialog, label).winfo_ismapped()), 'sources_setup_control_not_visible')
+            checks.append('real Sources window showed one unverified candidate after duplicate synthetic UID without fake price')
+            checks.append('Sources controls fit measured bounds without configuring credentials or connecting')
+            button(dialog, 'Закрыть').invoke()
+            require(not dialog.winfo_exists(), 'sources_window_did_not_close')
+            button(root, 'Запустить очередь').invoke()
+            root.after(100, protected(verify_queue))
+
         def verify_director():
             root = root_holder[0]
             dialogs = [widget for widget in root.winfo_children() if isinstance(widget, tkinter.Toplevel)]
@@ -180,8 +260,8 @@ def gui_check(*, timeout_seconds=25):
             checks.append('real director command opened bounded scrollable deal report')
             button(dialog, 'Закрыть').invoke()
             require(root.grab_current() is None, 'director_grab_not_released')
-            button(root, 'Запустить очередь').invoke()
-            root.after(100, protected(verify_queue))
+            button(root, 'Источники').invoke()
+            root.after(100, protected(verify_sources))
 
         def verify_card():
             root = root_holder[0]
@@ -210,7 +290,7 @@ def gui_check(*, timeout_seconds=25):
             geometry['screen'] = [root.winfo_screenwidth(), root.winfo_screenheight()]
             geometry['tcl'] = root.tk.eval('info patchlevel')
             geometry['controls'] = [
-                {'class': widget.winfo_class(), 'text': str(widget.cget('text')),
+                {'class': widget.winfo_class(), 'text': control_text(widget),
                  'mapped': bool(widget.winfo_ismapped()),
                  'actual': [widget.winfo_x(), widget.winfo_y(), widget.winfo_width(), widget.winfo_height()],
                  'requested': [widget.winfo_reqwidth(), widget.winfo_reqheight()],
@@ -252,10 +332,16 @@ def gui_check(*, timeout_seconds=25):
             fail('unexpected_messagebox')
             raise AssertionError('unexpected_messagebox')
 
+        def unexpected_network(*args, **kwargs):
+            fail('unexpected_network_access')
+            raise AssertionError('unexpected_network_access')
+
         try:
-            # No UI/backend function is replaced with a stub: only deterministic
-            # owner input and failure-dialog interception are provided to the UI.
+            # Exercise the actual UI/backends, supplying deterministic owner input
+            # and rejecting any accidental external connection at the socket boundary.
             with patch.object(tkinter, 'Tk', factory), \
+                    patch.object(socket, 'create_connection', unexpected_network), \
+                    patch.object(socket.socket, 'connect', unexpected_network), \
                     patch.object(simpledialog, 'askstring', return_value='сделка 1'), \
                     patch.object(messagebox, 'showerror', unexpected_messagebox), \
                     patch.object(messagebox, 'showwarning', unexpected_messagebox), \
@@ -263,6 +349,8 @@ def gui_check(*, timeout_seconds=25):
                 clean = run_desktop(data_dir=data_dir)
             require(clean is True, 'app_did_not_report_clean_shutdown')
             require('real local worker produced a persisted draft' in checks, 'gui_driver_did_not_complete')
+            require('real Sources window showed one unverified candidate after duplicate synthetic UID without fake price' in checks,
+                    'gui_sources_driver_did_not_complete')
             marker = json.loads((data_dir/'session.json').read_text(encoding='utf-8'))
             require(marker['status'] == 'clean', 'session_marker_not_clean')
             checks.append('real WM_DELETE_WINDOW drained workers and wrote clean session marker')

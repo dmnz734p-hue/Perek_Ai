@@ -7,6 +7,9 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+# GetRelativePath/TrimEndingDirectorySeparator require the .NET runtime in pwsh.
+# Refuse Windows PowerShell 5.1 before creating fixtures or touching registry/data.
+if ($PSVersionTable.PSVersion.Major -lt 7) { throw 'Installer lifecycle tests require PowerShell 7 (pwsh); no test data was created' }
 $repo = Split-Path $PSScriptRoot -Parent
 Set-Location $repo
 if ($env:OS -ne 'Windows_NT' -or ![Environment]::Is64BitProcess) { throw 'Native Windows x64 process required' }

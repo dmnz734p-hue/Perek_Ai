@@ -17,3 +17,8 @@ release/
 /PerekupAI.spec
 *.gguf
 *.safetensors
+*.dpapi
+*.eml
+*.mbox
+local-model/
+.local-model-*/

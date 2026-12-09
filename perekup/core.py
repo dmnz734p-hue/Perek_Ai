@@ -112,20 +112,21 @@ class Store:
             c.execute("UPDATE messages SET status='superseded' WHERE listing_id=? AND status='draft'",(i,))
             self._audit(c,'economics',i)
     def record_message(self,i,role,body,external_id=None):
+        with self.db() as c: return self._record_message(c,i,role,body,external_id)
+    def _record_message(self,c,i,role,body,external_id=None):
         if role not in ('seller','owner') or not isinstance(body,str) or not body.strip(): raise ValueError('Некорректное сообщение')
-        with self.db() as c:
-            if external_id:
-                previous=c.execute('SELECT body FROM messages WHERE listing_id=? AND role=? AND external_id=?',(i,role,external_id)).fetchone()
-                if previous and previous[0]!=body.strip(): raise ValueError('Конфликт содержимого события: нужна ручная проверка')
-            cur=c.execute('INSERT OR IGNORE INTO messages(listing_id,role,body,status,external_id,at) VALUES(?,?,?,?,?,?)',(i,role,body.strip(),'recorded',external_id or uuid.uuid4().hex,now()))
-            if cur.rowcount and role=='seller':
-                c.execute("UPDATE messages SET status='superseded' WHERE listing_id=? AND status='draft'",(i,))
-                self._task(c,i,'reply',f'msg:{cur.lastrowid}')
-                if re.search(r'не\s+(?:пишите|пиши|беспокойте|беспокой|звоните|звони)|прекратите\s+(?:писать|общение)|прекрати\s+писать|больше\s+не\s+(?:связывайтесь|обращайтесь)|удалите\s+мой\s+номер|оставьте\s+меня\s+в\s+покое',body,re.I):
-                    c.execute('INSERT OR IGNORE INTO contact_stops SELECT vehicle_id,? FROM listings WHERE id=?',(now(),i))
-                    c.execute('UPDATE listings SET paused=1 WHERE vehicle_id=(SELECT vehicle_id FROM listings WHERE id=?)',(i,))
-                    c.execute("UPDATE messages SET status='superseded' WHERE status='draft' AND listing_id IN (SELECT id FROM listings WHERE vehicle_id=(SELECT vehicle_id FROM listings WHERE id=?))",(i,))
-                    self._audit(c,'contact_stop',i)
+        if external_id:
+            previous=c.execute('SELECT body FROM messages WHERE listing_id=? AND role=? AND external_id=?',(i,role,external_id)).fetchone()
+            if previous and previous[0]!=body.strip(): raise ValueError('Конфликт содержимого события: нужна ручная проверка')
+        cur=c.execute('INSERT OR IGNORE INTO messages(listing_id,role,body,status,external_id,at) VALUES(?,?,?,?,?,?)',(i,role,body.strip(),'recorded',external_id or uuid.uuid4().hex,now()))
+        if cur.rowcount and role=='seller':
+            c.execute("UPDATE messages SET status='superseded' WHERE listing_id=? AND status='draft'",(i,))
+            self._task(c,i,'reply',f'msg:{cur.lastrowid}')
+            if re.search(r'не\s+(?:пишите|пиши|беспокойте|беспокой|звоните|звони)|прекратите\s+(?:писать|общение)|прекрати\s+писать|больше\s+не\s+(?:связывайтесь|обращайтесь)|удалите\s+мой\s+номер|оставьте\s+меня\s+в\s+покое',body,re.I):
+                c.execute('INSERT OR IGNORE INTO contact_stops SELECT vehicle_id,? FROM listings WHERE id=?',(now(),i))
+                c.execute('UPDATE listings SET paused=1 WHERE vehicle_id=(SELECT vehicle_id FROM listings WHERE id=?)',(i,))
+                c.execute("UPDATE messages SET status='superseded' WHERE status='draft' AND listing_id IN (SELECT id FROM listings WHERE vehicle_id=(SELECT vehicle_id FROM listings WHERE id=?))",(i,))
+                self._audit(c,'contact_stop',i)
     def draft(self,i,body,offer=None):
         with self.db() as c: return self._draft(c,i,body,offer)
     def _draft(self,c,i,body,offer=None):
