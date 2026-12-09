@@ -1,0 +1,11 @@
+{
+  "artifact_hashes_match": false,
+  "mismatch": [
+    "lifecycle/delivery-uninstall.log"
+  ],
+  "installer_sha256_matches": true,
+  "exact_installer_sha256": "161894dc81610272f5c2ed69c9260d89b7b08266a84246946e6f4682ea52dae7",
+  "cause": "uninstaller child log finalized after checksum, verified by final log at21:20:19.040 vs result21:20:18.623",
+  "corrected_by": "fbe22ae",
+  "product_accepted": false
+}

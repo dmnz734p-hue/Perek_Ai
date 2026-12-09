@@ -1,0 +1,10 @@
+{
+  "kind": "synthetic-user-data",
+  "files": {
+    "fixture-backup.sqlite": "2435b7f9efa10d1b3753a45e5cff7234f5df8e7a9866b3cabe78b39277034055",
+    "owner-notes.txt": "6400531c195d18a83c0ff6d729e555e654bb70fa4b9299264dff6ac80075d006",
+    "PerekupAI/data.sqlite": "46c93465cc37eddb519f7ce1b6f4304187ed4f151820135174c293873cbee2fa",
+    "profiles/synthetic/Preferences": "7ffced48c052e88740f9bbe4994ba41152ee358c3c3d90c7e1918da4cf319471",
+    "secrets/synthetic-sentinel.bin": "b5d2d46a8ecbd4861a8b0bc03d66de64e61a7c4b79d232ca79f0e4dc1fc8a321"
+  }
+}

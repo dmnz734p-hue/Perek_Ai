@@ -101,3 +101,7 @@ Run 48219575002, revision 1c01349, dirty=false: 166 tests, frozen GUI, GUID life
 ## Продолжение saved-search-inbox от fbfc8686
 
 Реальный поиск в подключённой Gmail не нашёл официальных Drom/Auto.ru alerts; A03/A04/A09/A12 по живому каналу не засчитываются. Добавлены отдельная durable notification queue, read-only IMAP/UIDVALIDITY, DPAPI, proactive owner VK, inbound-only официального Auto.ru API и установка pinned4B. Linux247tests/2skip — первый интеграционный этап, не фактические письма и не native acceptance. Windows model run48406598568 выполняется. Новый WindowsGUI проверяет Sources+отсутствие фиктивной цены/внешней сети. Прежняя166-test0.3 сборка не является результатом этих изменений.
+
+## Native saved-search-inbox — факты
+
+Модель4B: run48406598568 PASS настоящаяWindowsзагрузка/75pins/веса/licences/3inference, quality_accepted=false. Run48407400896:262tests PASS(0skip), frozenGUI main/Sources/API setup PASS, nativeDPAPI PASS, lifecycle сообщилPASS. Скачанный artifact целикомНЕпринят:delivery-uninstall.logдописанпослеSHA. Исправлениеfbe22ae ждёт завершение временногоuninstallerchild/log и повторяеттолькоWindowsbuild run48408491248. Productacceptanceостаётсяfalse; реальных уведомлений/прав переписки/VK/моделейкоммерческогокачества/168часовнет.
