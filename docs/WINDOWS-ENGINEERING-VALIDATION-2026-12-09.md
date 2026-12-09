@@ -26,3 +26,7 @@ Windows Server 2022 x64 (10.0.20348), CPython 3.12.8, PyInstaller 6.11.1, Inno S
 ## Возобновление
 
 Не пересобирать этот файл ради повторения PASS. Для следующего этапа нужна чистая целевая Windows 10/11 x64: сначала безопасный scripts/windows-inventory.ps1, затем матрица docs/ACCEPTANCE.md. Windows harness запускать через PowerShell 7 на отдельной disposable машине. Изменения приложения требуют новой сборки/хеша и соответствующих проверок. Конечное имя PEREKUP-AI-PRO-Setup.exe до полной приёмки не присваивать.
+
+## Выдача файла
+
+Фактический проверенный EXE сохранён в `/workspace/PEREKUP-AI-PRO/release/PEREKUP-AI-PRO-Engineering-Setup.exe`; рядом `.sha256`. Открыть ссылку на файл в исходном чате и использовать Save as… в поддерживаемом клиенте. Файл повторно прочитан как Windows PE, SHA256 совпал с native lifecycle result. Загрузка в GitHub Releases через текущую связь вернула HTTP401 от uploads.github.com; публичной release-ссылки нет, настройки доступа не менялись. GitHub Actions artifact остаётся доступен по ссылке CI.
