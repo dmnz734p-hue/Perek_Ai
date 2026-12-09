@@ -89,3 +89,11 @@
 ## Нативный Windows этап 09.12.2026
 
 CI Windows Server 2022 x64: 166 unit tests PASS, настоящий frozen self-check PASS. Это подтверждает часть A01/A26/A27, но не Windows 10/11 приёмку. A28 остановлен строгой проверкой mapped GUI на 1024×768 (run 48097787616), исправление readiness в 01b26e3 проверяется run 48218396452. Install/upgrade/uninstall ещё не достигнуты. Инженерный установщик без включённых моделей не является конечным A30. Доказательства: docs/evidence/windows-48096007123/, windows-48096878608/, windows-48097787616/. Никакие живые интеграции и 168 часов не засчитываются этим CI.
+
+## Windows GUI и synthetic lifecycle: фактический PASS
+
+09.12.2026 run 48218859225, revision 180ff10:166 tests, frozen self-check, frozen GUI 1024×768, installed GUI после install/reinstall и полный GUID AppId lifecycle прошли. Подтверждены: сохранение synthetic DB/profile/secret-sentinel hashes, install→upgrade→uninstall→reinstall→uninstall, отказ DB-directory/junction/heldmutex. A28/A30 закрыты только в инженерном объёме на Server 2022; не Windows 10/11. Найдены внешний обязательный.bin и отсутствие установки exact delivery AppId; исправлены в 1c01349, run 48219575002 проверяет exact single EXE. Это ещё не product acceptance.
+
+## Exact delivery: PASS 09.12.2026
+
+Run 48219575002, revision 1c01349, dirty=false: 166 tests, frozen GUI, GUID lifecycle и установка/self-check/GUI/удаление точного единственного инженерного EXE PASS. Его SHA256: `8e405a6a14be5bc439e1fdac5288889d99c724b21eef1a91b5213d209a739493`. Synthetic стандартная папка данных Windows сохранена; production registry entry удалена. Все artifact SHA256 проверены после скачивания. Доказательства: docs/evidence/windows-48219575002/. Windows 10/11, модели, живые интеграции/VK и 168 часов не засчитаны. См. WINDOWS-ENGINEERING-VALIDATION-2026-12-09.md.

@@ -1,0 +1,26 @@
+{
+  "kind": "isolated-local-smoke",
+  "passed": true,
+  "at": "2026-12-09T03:19:11.874697+00:00",
+  "platform": "Windows-2022Server-10.0.20348-SP0",
+  "python": "3.12.8",
+  "frozen": true,
+  "sqlite": "3.45.3",
+  "tcl": "8.6.15",
+  "checks": [
+    "temporary SQLite",
+    "draft is not sent",
+    "integer economics",
+    "reopen persistence",
+    "backup integrity",
+    "Tcl runtime"
+  ],
+  "not_tested": [
+    "Windows GUI",
+    "models",
+    "live integrations",
+    "VK",
+    "installation",
+    "168-hour stability"
+  ]
+}
