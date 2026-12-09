@@ -17,6 +17,7 @@ from perekup.inbox import Inbox
 from perekup.mailbox import DEFAULT_SENDERS
 from perekup.sources_ui import MailService
 from perekup.model_install import ModelInstaller, VerifiedModelRuntime, InstallCancelled
+from perekup.autoru_ui import ReadOnlyAutoruService
 
 def main(*,data_dir=None,recovered=False):
     data_dir=Path(data_dir) if data_dir is not None else Path(os.getenv('LOCALAPPDATA') or Path.home()/'.local/share')/'PerekupAI'
@@ -26,6 +27,8 @@ def main(*,data_dir=None,recovered=False):
     vault=SecretVault(data_dir/'secrets')
     inbox=Inbox(runtime,DEFAULT_SENDERS)
     mail_service=MailService(inbox,vault,events,closing)
+    autoru_service=ReadOnlyAutoruService(db,vault,events,closing)
+    mail_service.autoru_service=autoru_service
     install_stop=threading.Event(); install_thread=None
     bundle_dir=(Path(sys.executable).resolve().parent if getattr(sys,'frozen',False) else Path(__file__).resolve().parents[1])/'model-bundle'
     owned_model=None
@@ -212,6 +215,7 @@ def main(*,data_dir=None,recovered=False):
         runtime.command('стоп'); worker_stop.set(); status.set('Локальная очередь остановлена')
     def connect_vk(saved=None):
         nonlocal vk_thread
+        if closing.is_set(): raise ValueError('Приложение завершается')
         if vk_thread and vk_thread.is_alive(): raise ValueError('ВК уже подключается или работает')
         if saved is None:
             group=int(ask('ID сообщества VK')); owner=int(ask('Ваш личный VK ID'))
@@ -251,7 +255,7 @@ def main(*,data_dir=None,recovered=False):
         root.after(30000,heartbeat)
     def close():
         if closing.is_set(): return
-        closing.set(); worker_stop.set(); vk_stop.set(); mail_service.stop.set(); install_stop.set()
+        closing.set(); worker_stop.set(); vk_stop.set(); mail_service.stop.set(); install_stop.set(); autoru_service.stop.set()
         status.set('Завершение: ожидаем остановки очереди, VK и локальной модели…')
         def disable(widget):
             if isinstance(widget,ttk.Button): widget.configure(state='disabled')
@@ -261,7 +265,7 @@ def main(*,data_dir=None,recovered=False):
         next_close_sample=time.monotonic()+30
         def drained():
             nonlocal clean_exit,next_close_sample
-            active=any(t is not None and t.is_alive() for t in (worker_thread,vk_thread,ai_thread,mail_service.thread,install_thread))
+            active=any(t is not None and t.is_alive() for t in (worker_thread,vk_thread,ai_thread,mail_service.thread,install_thread,autoru_service.thread))
             if active:
                 if time.monotonic()>=next_close_sample:
                     monitor.sample(); next_close_sample=time.monotonic()+30
@@ -320,12 +324,15 @@ def main(*,data_dir=None,recovered=False):
     tree.bind('<<TreeviewSelect>>',show); root.protocol('WM_DELETE_WINDOW',close); refresh(); root.after(350,pump)
     root.after(0,heartbeat)
     def resume_sources():
+        if closing.is_set(): return
         try: mail_service.resume()
         except Exception: status.set('Почта не возобновлена: подключите выделенную папку заново в «Источники».')
         try:
             saved=vault.load('vk')
             if saved is not None: connect_vk(saved)
         except Exception: status.set('ВК не возобновлён: подключите сообщество заново.')
+        try: autoru_service.resume()
+        except Exception: status.set('Авто.ру API не возобновлён: проверьте выданный доступ в «Источники».')
     root.after(500,resume_sources)
     if recovered:
         root.after(0,lambda:messagebox.showwarning('Безопасное восстановление','Предыдущий сеанс завершился аварийно. База проверена, очередь остановлена. Проверьте журнал и незавершённые действия перед ручным запуском.',parent=root))
@@ -334,9 +341,9 @@ def main(*,data_dir=None,recovered=False):
     finally:
         # Also cover root.quit()/mainloop exceptions: workers cannot outlive the
         # data-directory lock held by run_desktop, even outside WM_DELETE_WINDOW.
-        closing.set(); worker_stop.set(); vk_stop.set(); mail_service.stop.set(); install_stop.set()
+        closing.set(); worker_stop.set(); vk_stop.set(); mail_service.stop.set(); install_stop.set(); autoru_service.stop.set()
         try:
-            for thread in (worker_thread,vk_thread,ai_thread,mail_service.thread,install_thread):
+            for thread in (worker_thread,vk_thread,ai_thread,mail_service.thread,install_thread,autoru_service.thread):
                 if thread is not None and thread.ident is not None: thread.join()
             if owned_model is not None: owned_model.stop()
             if not clean_exit:

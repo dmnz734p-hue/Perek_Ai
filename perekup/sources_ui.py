@@ -11,8 +11,11 @@ class MailService:
         self.inbox, self.vault, self.events, self.closing = inbox, vault, events, closing
         self.stop = threading.Event()
         self.thread = None
+        self.autoru_service = None
 
     def start(self, config, *, save=True):
+        if self.closing.is_set():
+            raise ValueError('Приложение завершается')
         if self.thread is not None and self.thread.is_alive():
             raise ValueError('Сначала отключите прежнее получение почты и дождитесь завершения')
         if save:
@@ -101,6 +104,8 @@ class MailService:
             except Exception as error: messagebox.showerror('Почта',str(error),parent=dialog)
         for text, fn in [('Подключить почту',connect),('Отключить и забыть',forget),('Обновить список',refresh)]:
             ttk.Button(actions,text=text,command=fn).pack(side='left',padx=2)
+        if self.autoru_service is not None:
+            ttk.Button(actions,text='API Авто.ру',command=lambda:self.autoru_service.show(dialog)).pack(side='left',padx=2)
         candidates.bind('<<TreeviewSelect>>', select)
         refresh()
         def tick():

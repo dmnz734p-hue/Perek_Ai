@@ -187,6 +187,53 @@ def gui_check(*, timeout_seconds=25):
             require(all(message['status'] != 'sent' for message in store.messages(discovery)), 'draft_marked_sent')
             close_via_protocol()
 
+        def verify_autoru_setup():
+            root = root_holder[0]
+            sources = [widget for widget in root.winfo_children() if isinstance(widget, tkinter.Toplevel)]
+            require(len(sources) == 1, 'sources_window_missing_for_autoru')
+            source_dialog = sources[0]
+            dialogs = [widget for widget in source_dialog.winfo_children() if isinstance(widget, tkinter.Toplevel)]
+            require(len(dialogs) == 1, 'autoru_setup_window_not_open')
+            dialog = dialogs[0]
+            dialog.update_idletasks()
+            frames = [widget for widget in dialog.winfo_children() if isinstance(widget, ttk.Frame)]
+            if not dialog.winfo_ismapped() or not frames or not all(widget.winfo_ismapped() for widget in frames):
+                root.after(100, protected(verify_autoru_setup))
+                return
+            geometry['autoru_setup_client'] = [dialog.winfo_width(), dialog.winfo_height()]
+            geometry['autoru_setup_origin'] = [dialog.winfo_rootx(), dialog.winfo_rooty()]
+            geometry['autoru_setup_controls'] = [
+                {'class': widget.winfo_class(), 'text': control_text(widget),
+                 'mapped': bool(widget.winfo_ismapped()),
+                 'actual': [widget.winfo_x(), widget.winfo_y(), widget.winfo_width(), widget.winfo_height()],
+                 'requested': [widget.winfo_reqwidth(), widget.winfo_reqheight()]}
+                for widget in descendants(dialog) if isinstance(widget, (ttk.Button, ttk.Label, ttk.Checkbutton))]
+            geometry['autoru_setup_widgets_checked'] = bounds(dialog)
+            entries = [widget for widget in descendants(dialog) if widget.winfo_class() == 'TEntry']
+            require(len(entries) == 2 and all(entry.get() == '' and str(entry.cget('show')) == '*'
+                                              for entry in entries), 'autoru_setup_prefilled_or_unmasked_credentials')
+            consent = [widget for widget in descendants(dialog) if isinstance(widget, ttk.Checkbutton)]
+            require(len(consent) == 1 and consent[0].winfo_ismapped() and consent[0].instate(['!selected']),
+                    'autoru_setup_read_permission_not_explicit')
+            require(consent[0].winfo_width() >= consent[0].winfo_reqwidth()
+                    and consent[0].winfo_height() >= consent[0].winfo_reqheight(), 'autoru_setup_consent_clipped')
+            trees = [widget for widget in descendants(dialog) if isinstance(widget, ttk.Treeview)]
+            require(len(trees) == 1 and not trees[0].get_children(), 'autoru_setup_invented_rooms')
+            previews = [widget for widget in descendants(dialog) if isinstance(widget, tkinter.Text)]
+            require(len(previews) == 1 and previews[0].cget('state') == 'disabled'
+                    and previews[0].get('1.0', 'end-1c') == '', 'autoru_setup_invented_preview')
+            for label in ('Проверить и подключить', 'Просмотр сообщений', 'Сверить и получить страницу', 'Отключить и забыть'):
+                require(bool(button(dialog, label).winfo_ismapped()), 'autoru_setup_control_not_visible')
+            require(not (data_dir/'secrets').exists() or not any((data_dir/'secrets').rglob('*')),
+                    'autoru_setup_configured_credentials')
+            checks.append('real Auto.ru read-only setup opened with empty masked credentials and unchecked permission without connecting')
+            button(dialog, 'Закрыть').invoke()
+            require(not dialog.winfo_exists(), 'autoru_setup_window_did_not_close')
+            button(source_dialog, 'Закрыть').invoke()
+            require(not source_dialog.winfo_exists(), 'sources_window_did_not_close')
+            button(root, 'Запустить очередь').invoke()
+            root.after(100, protected(verify_queue))
+
         def verify_sources():
             root = root_holder[0]
             dialogs = [widget for widget in root.winfo_children() if isinstance(widget, tkinter.Toplevel)]
@@ -235,10 +282,8 @@ def gui_check(*, timeout_seconds=25):
                 require(bool(button(dialog, label).winfo_ismapped()), 'sources_setup_control_not_visible')
             checks.append('real Sources window showed one unverified candidate after duplicate synthetic UID without fake price')
             checks.append('Sources controls fit measured bounds without configuring credentials or connecting')
-            button(dialog, 'Закрыть').invoke()
-            require(not dialog.winfo_exists(), 'sources_window_did_not_close')
-            button(root, 'Запустить очередь').invoke()
-            root.after(100, protected(verify_queue))
+            button(dialog, 'API Авто.ру').invoke()
+            root.after(100, protected(verify_autoru_setup))
 
         def verify_director():
             root = root_holder[0]
@@ -351,6 +396,8 @@ def gui_check(*, timeout_seconds=25):
             require('real local worker produced a persisted draft' in checks, 'gui_driver_did_not_complete')
             require('real Sources window showed one unverified candidate after duplicate synthetic UID without fake price' in checks,
                     'gui_sources_driver_did_not_complete')
+            require('real Auto.ru read-only setup opened with empty masked credentials and unchecked permission without connecting' in checks,
+                    'gui_autoru_setup_driver_did_not_complete')
             marker = json.loads((data_dir/'session.json').read_text(encoding='utf-8'))
             require(marker['status'] == 'clean', 'session_marker_not_clean')
             checks.append('real WM_DELETE_WINDOW drained workers and wrote clean session marker')

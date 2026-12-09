@@ -97,3 +97,7 @@ CI Windows Server 2022 x64: 166 unit tests PASS, настоящий frozen self-
 ## Exact delivery: PASS 09.12.2026
 
 Run 48219575002, revision 1c01349, dirty=false: 166 tests, frozen GUI, GUID lifecycle и установка/self-check/GUI/удаление точного единственного инженерного EXE PASS. Его SHA256: `8e405a6a14be5bc439e1fdac5288889d99c724b21eef1a91b5213d209a739493`. Synthetic стандартная папка данных Windows сохранена; production registry entry удалена. Все artifact SHA256 проверены после скачивания. Доказательства: docs/evidence/windows-48219575002/. Windows 10/11, модели, живые интеграции/VK и 168 часов не засчитаны. См. WINDOWS-ENGINEERING-VALIDATION-2026-12-09.md.
+
+## Продолжение saved-search-inbox от fbfc8686
+
+Реальный поиск в подключённой Gmail не нашёл официальных Drom/Auto.ru alerts; A03/A04/A09/A12 по живому каналу не засчитываются. Добавлены отдельная durable notification queue, read-only IMAP/UIDVALIDITY, DPAPI, proactive owner VK, inbound-only официального Auto.ru API и установка pinned4B. Linux247tests/2skip — первый интеграционный этап, не фактические письма и не native acceptance. Windows model run48406598568 выполняется. Новый WindowsGUI проверяет Sources+отсутствие фиктивной цены/внешней сети. Прежняя166-test0.3 сборка не является результатом этих изменений.

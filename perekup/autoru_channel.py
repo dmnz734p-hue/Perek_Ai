@@ -38,7 +38,9 @@ def _offer_url(value):
         url=urlsplit(value)
         parts=url.path.strip('/').split('/')
         if (url.scheme=='https' and url.netloc=='auto.ru' and len(parts)==6
-                and parts[:3]==['cars','used','sale'] and _OFFER.fullmatch(parts[-1])):
+                and parts[:3]==['cars','used','sale']
+                and all(re.fullmatch(r'[a-z0-9][a-z0-9_-]{0,80}', part) for part in parts[3:5])
+                and _OFFER.fullmatch(parts[-1])):
             return parts[-1]
     except (ValueError,TypeError): pass
     raise ValueError('Нужна прямая HTTPS-ссылка объявления Авто.ру')
