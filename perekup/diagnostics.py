@@ -199,10 +199,23 @@ def gui_check(*, timeout_seconds=25):
         def first_stage():
             root = root_holder[0]
             root.update_idletasks()
+            # Tk may service timers during initial widget construction. Wait for
+            # the real close handler and native map event before inspecting UI.
+            # The independent driver deadline still catches a window never shown.
+            if not root.winfo_ismapped() or not root.protocol('WM_DELETE_WINDOW'):
+                root.after(100, protected(first_stage))
+                return
             geometry['main_client'] = [root.winfo_width(), root.winfo_height()]
             geometry['main_origin'] = [root.winfo_rootx(),root.winfo_rooty()]
             geometry['screen'] = [root.winfo_screenwidth(), root.winfo_screenheight()]
             geometry['tcl'] = root.tk.eval('info patchlevel')
+            geometry['controls'] = [
+                {'class': widget.winfo_class(), 'text': str(widget.cget('text')),
+                 'mapped': bool(widget.winfo_ismapped()),
+                 'actual': [widget.winfo_x(), widget.winfo_y(), widget.winfo_width(), widget.winfo_height()],
+                 'requested': [widget.winfo_reqwidth(), widget.winfo_reqheight()],
+                 'parent': str(widget.master)}
+                for widget in descendants(root) if isinstance(widget, (ttk.Button, ttk.Label))]
             geometry['main_widgets_checked'] = bounds(root)
             checks.append('actual mapped Tk window and controls fit measured bounds')
             trees = [widget for widget in descendants(root) if isinstance(widget, ttk.Treeview)]
