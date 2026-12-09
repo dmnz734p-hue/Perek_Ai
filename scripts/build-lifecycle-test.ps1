@@ -102,8 +102,9 @@ function Install-TestVersion([string]$Version, [string]$Stage) {
     Invoke-InstalledSmoke $Stage
 }
 function Uninstall-TestVersion([string]$Stage) {
+    $uninstallLog = Join-Path $evidence ($Stage + '.log')
     Invoke-Native (Join-Path $installDir 'unins000.exe') @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART',
-        ('/LOG="' + (Join-Path $evidence ($Stage + '.log')) + '"'))
+        ('/LOG="' + $uninstallLog + '"'))
     $timer = [Diagnostics.Stopwatch]::StartNew()
     while (((Test-Path -LiteralPath (Join-Path $installDir 'PerekupAI.exe')) -or (Test-Path -LiteralPath $registryKey)) -and $timer.Elapsed.TotalSeconds -lt 10) {
         Start-Sleep -Milliseconds 200
@@ -111,6 +112,29 @@ function Uninstall-TestVersion([string]$Stage) {
     if ((Test-Path -LiteralPath (Join-Path $installDir 'PerekupAI.exe')) -or (Test-Path -LiteralPath $registryKey)) {
         throw 'Uninstall left the application executable or uninstall registry entry'
     }
+    # Inno's launcher may return while its temporary child still finalizes.
+    # Removed EXE/registry alone is not completion. Require the pinned compiler's
+    # terminal success record AND exclusive access after its logger closes.
+    $timer.Restart()
+    $logComplete = $false
+    while (!$logComplete -and $timer.Elapsed.TotalSeconds -lt 20) {
+        $stream = $null
+        $reader = $null
+        try {
+            $stream = [IO.File]::Open($uninstallLog, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::None)
+            $reader = [IO.StreamReader]::new($stream, [Text.Encoding]::UTF8, $true)
+            $text = $reader.ReadToEnd()
+            $logComplete = ($text -match 'Uninstallation process succeeded\.' -and $text -match 'Log closed\.\s*$')
+        } catch [IO.IOException] {
+            # The owned child still holds the log or has not created it yet.
+        } finally {
+            if ($reader) { $reader.Dispose() }
+            elseif ($stream) { $stream.Dispose() }
+        }
+        if (!$logComplete) { Start-Sleep -Milliseconds 100 }
+    }
+    if (!$logComplete) { throw 'Uninstaller did not finalize and close its success log' }
+    $steps.Add('uninstaller-log-closed:' + $Stage)
     $steps.Add('uninstall:' + $Stage)
     Verify-Data $Stage
 }
