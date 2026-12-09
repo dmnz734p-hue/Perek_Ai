@@ -4,6 +4,7 @@ from .core import economics, money, now
 from .finance import available
 from .deals import seller_price_mentions
 from .cards import build_deal_card, render_deal_card
+from .intake import OPTIONAL, REQUIRED
 
 SCHEMA='''
 CREATE TABLE IF NOT EXISTS runtime_settings(id INTEGER PRIMARY KEY CHECK(id=1), paused INTEGER NOT NULL DEFAULT 0, budget INTEGER NOT NULL DEFAULT 2000000, pending_budget INTEGER);
@@ -19,12 +20,20 @@ class Runtime:
         with store.db() as c: c.executescript(SCHEMA)
     def settings(self):
         with self.store.db() as c: return dict(c.execute('SELECT * FROM runtime_settings WHERE id=1').fetchone())
-    def import_rows(self,rows):
+    def import_rows(self,rows,*,preserve_missing=False):
         if not isinstance(rows,list) or len(rows)>10000: raise ValueError('Ожидается список до 10 000 карточек')
-        allowed={'source','external_id','title','price','url','region','seller_type','vin'}
-        if any(not isinstance(r,dict) or set(r)-allowed or not {'source','external_id','title','price'}<=set(r) for r in rows): raise ValueError('Неверные поля импорта')
+        allowed=REQUIRED | set(OPTIONAL)
+        if any(not isinstance(r,dict) or set(r)-allowed or not REQUIRED<=set(r) for r in rows): raise ValueError('Неверные поля импорта')
         with self.store.db() as c:
-            return [self.store._ingest(c,**r) for r in rows]
+            ids=[]
+            for row in rows:
+                if preserve_missing:
+                    old=c.execute('SELECT url,region,seller_type FROM listings WHERE source=? AND external_id=?',
+                                  (row['source'],row['external_id'])).fetchone()
+                    if old:
+                        row={**dict(old),**row}
+                ids.append(self.store._ingest(c,**row))
+            return ids
     def _card(self,c,i):
         r=c.execute('SELECT * FROM listings WHERE id=?',(i,)).fetchone()
         if not r: return 'Карточка не найдена.'

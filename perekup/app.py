@@ -1,4 +1,4 @@
-import os, sys, threading, json, queue, time, tkinter as tk
+import os, sys, threading, queue, time, tkinter as tk
 from tkinter import ttk, messagebox, simpledialog, filedialog
 from tkinter import font as tkfont
 from pathlib import Path
@@ -11,6 +11,7 @@ from perekup.finance import CapitalBook
 from perekup.cards import build_deal_card, render_deal_card
 from perekup.soak import Monitor
 from perekup.model_bundle import BundledRuntime
+from perekup.intake import read_import
 
 def main(*,data_dir=None,recovered=False):
     data_dir=Path(data_dir) if data_dir is not None else Path(os.getenv('LOCALAPPDATA') or Path.home()/'.local/share')/'PerekupAI'
@@ -139,11 +140,17 @@ def main(*,data_dir=None,recovered=False):
     bar=ttk.Frame(footer); bar.pack(fill='x',pady=6); ai_button=ttk.Button(bar,text='Черновик Qwen',command=guarded(ai)); ai_button.pack(side='left',padx=2)
     for label,fn in [('Пауза / продолжить',pause),('Закрыть задачу',complete),('Резервная копия',backup)]: ttk.Button(bar,text=label,command=guarded(fn)).pack(side='left',padx=2)
     controls=ttk.Frame(footer); controls.pack(fill='x',pady=4)
-    def import_json():
-        path=filedialog.askopenfilename(filetypes=[('JSON','*.json')]);
+    def import_file():
+        path=filedialog.askopenfilename(parent=root,title='Импорт объявлений',filetypes=[('CSV и JSON','*.csv *.json'),('CSV','*.csv'),('JSON','*.json')])
         if not path: return
-        if Path(path).stat().st_size>16*1024*1024: raise ValueError('Файл больше 16 МБ')
-        rows=json.loads(Path(path).read_text(encoding='utf-8-sig')); ids=runtime.import_rows(rows); refresh(); status.set(f'Обработано карточек: {len(ids)}')
+        rows=read_import(path)
+        if not rows:
+            status.set('В файле нет карточек'); return
+        is_csv=Path(path).suffix.casefold()=='.csv'
+        preview='\n'.join(f"{r.get('title','')[:85]}: {r.get('price','')} ₽" for r in rows[:3]) if is_csv else ''
+        if not messagebox.askyesno('Импорт объявлений',f'Строк в файле: {len(rows)}. Продолжить?\n{preview}',parent=root): return
+        ids=runtime.import_rows(rows,preserve_missing=is_csv)
+        refresh(ids[0] if ids else None); status.set(f'Карточек после импорта: {len(set(ids))}')
     def command():
         result=runtime.command(ask('Команда директору','статус')); refresh(); report('Директор',result)
     def start_worker():
@@ -223,7 +230,7 @@ def main(*,data_dir=None,recovered=False):
                     clean_exit=False
             root.destroy()
         drained()
-    for label,fn in [('Импорт JSON',import_json),('Директор',command),('Запустить очередь',start_worker),('Стоп',stop_worker),('Подключить ВК',connect_vk),('Отключить ВК',vk_stop.set)]: ttk.Button(controls,text=label,command=guarded(fn)).pack(side='left',padx=2)
+    for label,fn in [('Импорт CSV / JSON',import_file),('Директор',command),('Запустить очередь',start_worker),('Стоп',stop_worker),('Подключить ВК',connect_vk),('Отключить ВК',vk_stop.set)]: ttk.Button(controls,text=label,command=guarded(fn)).pack(side='left',padx=2)
     def seller_offer():
         i=selected(); mid=int(ask('ID исходного сообщения продавца (смотрите переписку)')); price=int(ask('Предложенная продавцом сумма в рублях')); conditions=ask('Условия предложения и что ещё проверить'); desk.offer(i,mid,price,conditions); refresh(i)
     def confirmed_sent():
