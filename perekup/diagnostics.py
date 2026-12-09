@@ -216,6 +216,16 @@ def gui_check(*, timeout_seconds=25):
                  'requested': [widget.winfo_reqwidth(), widget.winfo_reqheight()],
                  'parent': str(widget.master)}
                 for widget in descendants(root) if isinstance(widget, (ttk.Button, ttk.Label))]
+            geometry['frames'] = [
+                {'path': str(widget), 'mapped': bool(widget.winfo_ismapped()),
+                 'actual': [widget.winfo_width(), widget.winfo_height()]}
+                for widget in root.winfo_children() if isinstance(widget, ttk.Frame)]
+            # Windows maps the top-level before delivering native child map
+            # events. Yield to the event loop; update_idletasks alone cannot
+            # deliver them. Never skip visibility assertions once content maps.
+            if not geometry['frames'] or not all(item['mapped'] for item in geometry['frames']):
+                root.after(100, protected(first_stage))
+                return
             geometry['main_widgets_checked'] = bounds(root)
             checks.append('actual mapped Tk window and controls fit measured bounds')
             trees = [widget for widget in descendants(root) if isinstance(widget, ttk.Treeview)]
