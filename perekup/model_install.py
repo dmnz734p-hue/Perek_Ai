@@ -554,6 +554,7 @@ class VerifiedModelRuntime:
         self.log = _no_symlink(self.work_dir/'model-runtime.log').open('ab')
         try:
             self.process = subprocess.Popen(args, env=env, stdout=self.log, stderr=subprocess.STDOUT,
+                                            cwd=installed.runner.parent,
                                             creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
             from .llm import NoRedirect
             opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
