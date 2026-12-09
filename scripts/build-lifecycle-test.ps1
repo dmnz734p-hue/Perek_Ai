@@ -28,6 +28,19 @@ $registryKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\' + $a
 $steps = [System.Collections.Generic.List[string]]::new()
 $passed = $false
 $failure = $null
+$deliveryHash = $null
+$deliveryData = $null
+$deliveryDataSnapshot = $null
+
+function Delivery-DataSnapshot {
+    return (@(Get-ChildItem -LiteralPath $deliveryData -Recurse -File | Sort-Object FullName | ForEach-Object {
+        [ordered]@{path = [IO.Path]::GetRelativePath($deliveryData, $_.FullName); sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash}
+    }) | ConvertTo-Json -Compress)
+}
+function Verify-DeliveryData([string]$Stage) {
+    if ((Delivery-DataSnapshot) -cne $deliveryDataSnapshot) { throw 'Actual synthetic default data directory changed' }
+    $steps.Add('preserved-default-synthetic-data:' + $Stage)
+}
 
 function Invoke-Native([string]$File, [string[]]$Arguments, [switch]$ExpectFailure) {
     $process = Start-Process -FilePath $File -ArgumentList $Arguments -PassThru
@@ -57,7 +70,7 @@ function Invoke-InstalledSmoke([string]$Stage) {
     $smoke = Get-Content -Raw -LiteralPath $reportPath | ConvertFrom-Json
     if (!$smoke.passed -or !$smoke.frozen) { throw 'Installed frozen executable smoke did not pass' }
     $steps.Add('installed-frozen-smoke:' + $Stage)
-    if ($Stage -in @('install','reinstall')) {
+    if ($Stage -in @('install','reinstall','delivery-install')) {
         $guiPath = Join-Path $evidence ($Stage + '-installed-gui-smoke.json')
         $previous = $env:LOCALAPPDATA
         try {
@@ -138,6 +151,51 @@ try {
     Uninstall-TestVersion 'first-uninstall'
     Install-TestVersion '0.3.1' 'reinstall'
     Uninstall-TestVersion 'final-uninstall'
+    # Test the exact downloadable installer too, including its production AppId.
+    # Never touch a pre-existing installation or data directory.
+    $delivery = Join-Path $repo 'release/PEREKUP-AI-PRO-Engineering-Setup.exe'
+    $registryKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\PerekupAIPro_is1'
+    foreach ($key in @($registryKey,
+        'HKCU:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\PerekupAIPro_is1',
+        'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\PerekupAIPro_is1',
+        'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\PerekupAIPro_is1')) {
+        if (Test-Path -LiteralPath $key) { throw 'Exact delivery test refuses a pre-existing production installation' }
+    }
+    $defaultData = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'PerekupAI'
+    if (Test-Path -LiteralPath $defaultData) { throw 'Exact delivery test refuses a pre-existing production data directory' }
+    if (!(Test-Path -LiteralPath $delivery)) { throw 'Exact delivery installer missing' }
+    if (Get-ChildItem -Path (Join-Path $repo 'release/PEREKUP-AI-PRO-Engineering-Setup-*.bin')) {
+        throw 'Engineering delivery must be a single self-contained EXE'
+    }
+    $deliveryHash = (Get-FileHash -LiteralPath $delivery -Algorithm SHA256).Hash.ToLowerInvariant()
+    Copy-Item -LiteralPath (Join-Path $fixture 'UserData/PerekupAI') -Destination $defaultData -Recurse
+    $deliveryData = $defaultData
+    [IO.File]::WriteAllText((Join-Path $deliveryData '.perekup-ci-synthetic'), $identifier)
+    $deliveryDataSnapshot = Delivery-DataSnapshot
+    [IO.File]::WriteAllText((Join-Path $evidence 'default-synthetic-data-sha256.json'), $deliveryDataSnapshot)
+    $installDir = Join-Path $fixture 'Exact Delivery Application'
+    Invoke-Native $delivery @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/NOICONS', '/TASKS=""',
+        ('/GROUP="PerekupCI-' + $identifier + '"'), ('/DIR="' + $installDir + '"'),
+        ('/LOG="' + (Join-Path $evidence 'delivery-install.log') + '"'))
+    $installed = Get-ItemProperty -LiteralPath $registryKey
+    if ($installed.DisplayVersion -ne '0.3.0' -or
+        [IO.Path]::TrimEndingDirectorySeparator($installed.InstallLocation) -ne $installDir) {
+        throw 'Exact delivery registry version or location mismatch'
+    }
+    if ((Get-FileHash -LiteralPath (Join-Path $installDir 'PerekupAI.exe')).Hash -ne
+        (Get-FileHash -LiteralPath (Join-Path $repo 'dist/PerekupAI/PerekupAI.exe')).Hash) {
+        throw 'Exact delivery installed payload differs from tested frozen executable'
+    }
+    $steps.Add('exact-delivery-installer-installed')
+    Verify-DeliveryData 'install'
+    Invoke-InstalledSmoke 'delivery-install'
+    Verify-DeliveryData 'gui-close'
+    Uninstall-TestVersion 'delivery-uninstall'
+    Verify-DeliveryData 'uninstall'
+    if ((Get-FileHash -LiteralPath $delivery -Algorithm SHA256).Hash.ToLowerInvariant() -ne $deliveryHash) {
+        throw 'Exact delivery installer changed during validation'
+    }
+    $steps.Add('exact-delivery-installer-sha256-unchanged')
     $passed = $true
 } catch { $failure = $_.Exception.Message }
 finally {
@@ -146,12 +204,16 @@ finally {
         at_utc = [DateTime]::UtcNow.ToString('o'); platform = [Environment]::OSVersion.VersionString
         steps = @($steps.ToArray()); failure = $failure
         synthetic_data_only = $true
+        exact_installer_sha256 = $deliveryHash
         not_tested = @('Windows 10/11 acceptance','older release schema migration','rollback after failed binary replacement',
             'real owner database','GUI acceptance','models','live integrations','VK','168-hour stability')
     }
     $encoding = New-Object Text.UTF8Encoding($false)
     [IO.File]::WriteAllText((Join-Path $evidence 'result.json'), ($result | ConvertTo-Json -Depth 6), $encoding)
     if ($passed) {
+        if ($deliveryData -and (Get-Content -Raw -LiteralPath (Join-Path $deliveryData '.perekup-ci-synthetic')) -ceq $identifier) {
+            Remove-Item -LiteralPath $deliveryData -Recurse -Force
+        }
         # Delete only the private random fixture which still has our exact marker.
         if ((Get-Content -Raw -LiteralPath (Join-Path $fixture '.perekup-lifecycle-fixture')).Trim() -eq 'PEREKUP_SYNTHETIC_LIFECYCLE_FIXTURE_V1') {
             Remove-Item -LiteralPath $fixture -Recurse -Force

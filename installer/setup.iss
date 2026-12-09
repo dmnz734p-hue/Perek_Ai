@@ -22,8 +22,7 @@ OutputDir=..\release
 OutputBaseFilename={#MyOutputBase}
 Compression=lzma2
 SolidCompression=yes
-DiskSpanning=yes
-DiskSliceSize=2000000000
+DiskSpanning=no
 UninstallDisplayIcon={app}\PerekupAI.exe
 ; Exact mutex name is created by perekup/lifecycle.py. Never terminate the app for updates.
 AppMutex=Local\PerekupAIPro.App

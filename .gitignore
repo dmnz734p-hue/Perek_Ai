@@ -14,5 +14,6 @@ models/
 build/
 dist/
 release/
+/PerekupAI.spec
 *.gguf
 *.safetensors
