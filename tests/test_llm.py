@@ -13,8 +13,8 @@ class LLMTests(unittest.TestCase):
         history=[{'role':'assistant','body':'old draft','status':'superseded'},
                  {'role':'assistant','body':'actually sent question','status':'owner_confirmed_sent'},
                  {'role':'seller','body':'original answer','status':'recorded'}]
-        with patch.object(llm,'local_status',return_value=self.status()), patch.object(llm,'_json',return_value={'done':True,'model':'qwen3.5:9b','message':{'content':'{"text":"Ваше имя в ПТС?"}'}}) as request:
-            self.assertEqual(llm.draft_local({'title':'test'},history),'Ваше имя в ПТС?')
+        with patch.object(llm,'local_status',return_value=self.status()), patch.object(llm,'_json',return_value={'done':True,'model':'qwen3.5:9b','message':{'content':'{"text":"Какую цену за наличные вы готовы обсуждать?"}'}}) as request:
+            self.assertEqual(llm.draft_local({'title':'test'},history),'Какую цену за наличные вы готовы обсуждать?')
         payload=request.call_args.args[1]
         data=json.loads(payload['messages'][1]['content'])
         self.assertEqual([r['body'] for r in data['conversation']],['actually sent question','original answer'])
@@ -81,3 +81,9 @@ class LLMTests(unittest.TestCase):
         result={'done':True,'model':'qwen3.5:9b','message':{'content':json.dumps({'text':'Мотор и коробка исправны. Две двери под покраску.'})}}
         with patch.object(llm,'local_status',return_value=self.status()),patch.object(llm,'_json',return_value=result):
             with self.assertRaisesRegex(RuntimeError,'законченный вопрос'):llm.draft_local({},[])
+
+    def test_ollama_tool_call_or_malformed_message_is_rejected(self):
+        for message in ({'content':'{"text":"Ваше имя в ПТС?"}','tool_calls':[{'function':{'name':'shell'}}]}, [], None):
+            result={'done':True,'model':'qwen3.5:9b','message':message}
+            with self.subTest(message=message),patch.object(llm,'local_status',return_value=self.status()),patch.object(llm,'_json',return_value=result):
+                with self.assertRaises(RuntimeError): llm.draft_local({},[])
